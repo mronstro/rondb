@@ -330,6 +330,30 @@
 #define CFG_DB_DISALLOW_DIRTY_WRITES 711
 #define CFG_DB_MAX_PARALLEL_OPS_PER_TRANSACTION 712
 
+/* RONDB-1150: the REDO log on persistent memory. 716 is kept for
+ * DurableCommits. Keep CFG_DB_REDO_PMEM_COPY_METHOD the highest DB id. */
+#define CFG_DB_REDO_LOG_MODE              713
+#define CFG_DB_REDO_LOG_PATH              714
+#define CFG_DB_REDO_PMEM_TEST_MODE        715
+#define CFG_DB_REDO_PMEM_POWER_LOSS_EMUL  716
+#define CFG_DB_REDO_PMEM_COPY_METHOD      717
+
+/* Values for CFG_DB_REDO_LOG_MODE (RedoLogMode) */
+#define NDB_REDO_LOG_MODE_FILE 0 /* files written through NDBFS (default) */
+#define NDB_REDO_LOG_MODE_PMEM 1 /* files mapped on persistent memory */
+
+/* Values for CFG_DB_REDO_PMEM_TEST_MODE (__RedoLogPmemTestMode) */
+#define NDB_REDO_PMEM_TEST_MODE_OFF      0 /* production checks (default) */
+#define NDB_REDO_PMEM_TEST_MODE_EMULATED 1 /* memmap=: no persistence domain */
+#define NDB_REDO_PMEM_TEST_MODE_NODAX    2 /* any file, without MAP_SYNC */
+
+/* Values for CFG_DB_REDO_PMEM_COPY_METHOD (__RedoLogPmemCopyMethod), the
+ * same as enum ndb_pmem_copy_method in portlib/ndb_pmem.h */
+#define NDB_REDO_PMEM_COPY_AUTO      0
+#define NDB_REDO_PMEM_COPY_NTSTORE   1
+#define NDB_REDO_PMEM_COPY_MOVDIR64B 2
+#define NDB_REDO_PMEM_COPY_CLWB      3
+
 /* End RonDB only configuration parameters */
 
 #define CFG_NODE_ARBIT_RANK 200
