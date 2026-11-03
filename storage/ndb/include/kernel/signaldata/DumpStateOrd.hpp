@@ -207,6 +207,9 @@ class DumpStateOrd {
     // keys and key errors 626/630 on any replica (debug and error insert
     // builds only, used by testNodeRestart -n InplaceCharPkChange*)
     LqhNrKeyDebug = 2368,
+    // RONDB-1150, RedoLogMode=pmem: 3 = persist the REDO log and check it
+    // through the mappings (impl_step1_lqh_write.md S5.2, S5.8)
+    LqhRedoPmem = 2369,
 
     TupDumpOneScanRec = 2380,
     TupSaveCopyTupleCount = 2381,
