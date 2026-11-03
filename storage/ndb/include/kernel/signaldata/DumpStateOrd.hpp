@@ -249,6 +249,9 @@ class DumpStateOrd {
     // only when compiled with DEBUG_SIGNAL_LOOP_TIME
     // (SignalLoopTime.hpp), else it says so.
     LqhAggLoopTime = 2370,
+    // RONDB-1150, RedoLogMode=pmem: 3 = persist the REDO log and check it
+    // through the mappings (impl_step1_lqh_write.md S5.2, S5.8)
+    LqhRedoPmem = 2372,
 
     TupDumpOneScanRec = 2380,
     TupSaveCopyTupleCount = 2381,
