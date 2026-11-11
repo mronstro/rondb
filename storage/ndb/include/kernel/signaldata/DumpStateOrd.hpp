@@ -211,11 +211,16 @@ class DumpStateOrd {
     // persist at commit off / on, 2 = counters to the cluster log, 3 =
     // persist the REDO log and check it through the mappings, 4 = skip
     // the next barrier at commit (debug builds)
-    LqhRedoPmem = 2369,
+    LqhRedoPmem = 2372,
+    // RONDB-1150 (recovery plan S7.1), RedoLogMode=pmem: the state of each
+    // REDO log part to the cluster log: the control area, the last-file
+    // slot, the end of the log at the last restart, the head, the persisted
+    // LSN and the last COMPLETED_GCI
+    LqhPmemRedoInfo = 2373,
     // RONDB-1150 (recovery plan S7.1, S7.3), with
     // __RedoLogPmemPowerLossEmulation: [seed [keep [tear]]], a power loss
     // of the REDO log now, then the node stops as after a crash
-    LqhPmemPowerLoss = 2370,
+    LqhPmemPowerLoss = 2374,
 
     TupDumpOneScanRec = 2380,
     TupSaveCopyTupleCount = 2381,
