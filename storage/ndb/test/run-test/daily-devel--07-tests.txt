@@ -441,3 +441,7 @@ max-time: 480
 cmd: testNodeRestart
 args: -n CrashInNodeRestartAfterGcpSave T1
 max-time: 480
+
+cmd: testNodeRestart
+args: -n TakeoverReadBackupRYW T1
+max-time: 480
