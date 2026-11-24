@@ -257,7 +257,7 @@ the request. Codes below 5128 stay on the LDM instances. Clearing (code
       CTE_LOOKUP_REQ) answers 1268 and a CTE feed 1265. Cleared by the
       test (testCteProtocol OV-3).
 Next DBLQH 5165
-Next DBLQH 5219 (RONDB-1150, PMEM REDO log 5200-5219; durable commits 5180-5199: next 5185)
+Next DBLQH 5219 (RONDB-1150, PMEM REDO log 5200-5219; durable commits 5180-5199: next 5184)
 Next DBDICT 6229
 Next DBDIH 7251
 Next DBTC 8135
@@ -455,10 +455,6 @@ COMPLETE to the next replica or COMPLETED.
 Delay COMPLETE at the primary replica of a durable write or locking read
 by 3 s, once per operation, while the backups have committed it
 (testNodeRestart -n DurableDelayedComplete).
-
-5184:
-Crash after an ABORT with AF_AFTER_COMMIT of rule F is persistent,
-before the lock is released.
 
 7165: Delay INCL_NODE_REQ in starting node yeilding error in GCP_PREPARE
 
