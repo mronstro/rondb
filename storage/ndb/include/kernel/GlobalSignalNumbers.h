@@ -37,7 +37,7 @@
  * version there signal may be sent. The signal number must remain reserved and
  * handled by receiver until that version is no longer supported.
  */
-const GlobalSignalNumber MAX_GSN = 987;
+const GlobalSignalNumber MAX_GSN = 990;
 
 struct GsnName {
   GlobalSignalNumber gsn;
@@ -1344,4 +1344,9 @@ extern const GlobalSignalNumber NO_OF_SIGNAL_NAMES;
  * CTE_LOOKUP_CONF / CTE_LOOKUP_REF, version gated (RONDB-1124,
  * cte_lookup_batch_plan.md) */
 #define GSN_CTE_LOOKUP_BATCH_REQ        987
+
+/* RONDB-1150, X5.4: phase 2 of a system restart, DBLQH worker/proxy */
+#define GSN_SR_TAIL_INDOUBT_REP         988
+#define GSN_SR_TAIL_HIT_REP             989
+#define GSN_SR_TAIL_DONE_REP            990
 #endif
