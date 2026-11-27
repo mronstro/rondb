@@ -2029,4 +2029,24 @@ ndbd_suma_stop_node_buckets(Uint32 x) {
   }
   return false;
 }
+
+/**
+ * RONDB-1150: whether the data node runs durable commits (DurableCommits):
+ * the COMMIT and COMPLETE records of the REDO log on persistent memory,
+ * phase 2 of the system restart, the node-failure file, and the
+ * activation at a GCI g (X7). Durable commits are activated only once
+ * every data node runs such a version, and the signal formats and the
+ * sysfile that carry g are sent only while they are active, so an older
+ * node never receives them.
+ *
+ * 26.10.0 to 26.10.3 were released without it. It must stay at the first
+ * release that has durable commits: move it when 26.10.4 is released
+ * before they are merged.
+ */
+#define NDBD_SUPPORT_DURABLE_COMMITS NDB_MAKE_VERSION(26,10,4)
+static inline
+bool
+ndbd_support_durable_commits(Uint32 x) {
+  return x >= NDBD_SUPPORT_DURABLE_COMMITS;
+}
 #endif
