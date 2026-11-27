@@ -331,7 +331,7 @@
 #define CFG_DB_MAX_PARALLEL_OPS_PER_TRANSACTION 712
 
 /* RONDB-1150: the REDO log on persistent memory, and durable commits
- * (718, DurableCommits, set at the start until X7 makes it online).
+ * (718, DurableCommits, also online by ALL SET DurableCommits 1).
  * Keep CFG_DB_REDO_PMEM_PERSIST_DELAY_NS the highest DB id. */
 #define CFG_DB_REDO_LOG_MODE              713
 #define CFG_DB_REDO_LOG_PATH              714
