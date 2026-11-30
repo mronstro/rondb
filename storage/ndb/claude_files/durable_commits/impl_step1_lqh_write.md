@@ -32,7 +32,7 @@ debug checks and a benchmark switch.
 | PREPARE | Header on the stack with a `w1` slot; key and attrinfo copied by `writeKey`/`writeAttrinfoLab` as today; pad word; the body hashed where it lies in the log pages, one piece per page; `w1` stored last |
 | Persist | `redoCopyOut` = copy + `ndb_pmem_drain` + advance + release, always together. `redoPersist` = `redoPadToUnit` + `redoCopyOut` |
 | Persist points in step 1 | GCP save, mbyte switch, file switch, page full (at record end). Plus, with the benchmark switch, at the X4 places of invariant C |
-| Benchmark switch | `DUMP 2368 1` (works in release builds), block variable `c_redo_pmem_persist_commit` |
+| Benchmark switch | `DUMP 2372 1` (works in release builds), block variable `c_redo_pmem_persist_commit` |
 | Size | S4 about 14.5 person-days, S5 about 18.5; 4 pull requests (§8) |
 
 ---
@@ -197,7 +197,7 @@ and are never written in PMEM mode. The dead `ZPOS_*` record offsets at
 | `TcConnectionrec` (`2904`) | `m_redo_end_lsn` | `Uint64` | End LSN of the op's newest record that must be persistent (COMMIT; COMPLETE and rule-F ABORT from X4). 0 = none | S4 writers |
 | | `m_committed_log_space` (`3221`, existing) | `Uint8` | 0 none, 1 full reservation, 2 tail only (PMEM, between COMMIT and COMPLETE, from X4) | S4.7 |
 | `Dblqh` | `c_redo_pmem` | `bool` | PMEM mode | platform (`execREAD_CONFIG`) |
-| | `c_redo_pmem_persist_commit` | `Uint32` | Benchmark switch, 0 or 1 | S5.8 (DUMP 2368) |
+| | `c_redo_pmem_persist_commit` | `Uint32` | Benchmark switch, 0 or 1 | S5.8 (DUMP 2372) |
 
 Cost: 8 bytes more per `TcConnectionrec` (one per concurrent operation) and
 about 100 bytes per log part. `m_redo_end_lsn` is set to 0 in the
@@ -394,7 +394,7 @@ address(f, p, w)  = file(f).m_pmem_base + p * 32768 + w * 4
 - **File mode.** Not called.
 - **Tests.** Unit: `padWords` table. MTR on PMEM: a test that writes enough
   to cross 3 mbytes and 2 files with small files (`FragmentLogFileSize=4M`,
-  `NoOfFragmentLogFiles=3`), then `DUMP 2368 3` (verify, S5.8).
+  `NoOfFragmentLogFiles=3`), then `DUMP 2372 3` (verify, S5.8).
 - **Size.** S, 1 day.
 
 ### S4.6 Page header image and the FD writer
@@ -425,7 +425,7 @@ address(f, p, w)  = file(f).m_pmem_base + p * 32768 + w * 4
     `writeSinglePage` skips them, S4.8).
 - **File mode.** One dispatch line.
 - **Tests.** Unit: header image vectors, `fdLen` bounds. MTR on PMEM: file
-  switch test of S4.5, then `DUMP 2368 3`, which checks page 0 of each
+  switch test of S4.5, then `DUMP 2372 3`, which checks page 0 of each
   file it reaches. After S6: `ndb_redo_log_reader` on every file.
 - **Size.** M, 2 days.
 - **Risks.** The control area must never be stored by this path (D4); the
@@ -453,7 +453,7 @@ address(f, p, w)  = file(f).m_pmem_base + p * 32768 + w * 4
   - The release assert at `15738` stays. From X4 it also checks that every
     durable operation wrote its COMPLETE or rule-F ABORT.
 - **File mode.** Untouched.
-- **Tests.** Unit: the arithmetic. MTR on PMEM: after a test, `DUMP 2368 2`
+- **Tests.** Unit: the arithmetic. MTR on PMEM: after a test, `DUMP 2372 2`
   prints `m_committed_words`, which must be 0 when no transaction is open.
 - **Size.** S, 1 day.
 - **Review points.** The tail-problem limit (`43976-43977`) reacts earlier:
@@ -490,7 +490,7 @@ address(f, p, w)  = file(f).m_pmem_base + p * 32768 + w * 4
   S4.1 test "changing a `DRAM_ONLY_MASK` word → accepted" becomes
   "changing any of words 1–31 → rejected".
 - **File mode.** Every change is under `if (c_redo_pmem)`.
-- **Tests.** Initial start on `memmap=` PMEM (S3 test), then `DUMP 2368 3`.
+- **Tests.** Initial start on `memmap=` PMEM (S3 test), then `DUMP 2372 3`.
   After S6: `ndb_redo_log_reader` on a freshly initialised file.
 - **Depends on.** S3 (NDBFS full init, `OM_INIT` forced), S4.1, S4.6.
 - **Size.** M, 2 days.
@@ -572,7 +572,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
   §3.4 rule 5).
 - **File mode.** `completedLogPage` gets one `if`; the rest is new.
 - **Tests.** MTR on PMEM: every test runs with the VM_TRACE self-check.
-  `DUMP 2368 3` re-reads the PMEM range of the current mbyte up to the
+  `DUMP 2372 3` re-reads the PMEM range of the current mbyte up to the
   persisted LSN through the mapping and checks headers and records with
   `PmemRedo::pageHeaderOk`/`recordOk`; the test fails on any message
   "PMEM REDO verify failed". Power-loss emulation (S1 mode) in S7.
@@ -617,7 +617,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
 - **Tests.** MTR on PMEM with `FragmentLogFileSize=4M`,
   `NoOfFragmentLogFiles=3`: write about 40 MB per part, which wraps the log
   more than 3 times (needs LCPs to cut the tail; use a small table updated
-  in a loop and `TimeBetweenLocalCheckpoints=6`), then `DUMP 2368 3`.
+  in a loop and `TimeBetweenLocalCheckpoints=6`), then `DUMP 2372 3`.
   Error insert 5059 (`43999`, crash at mbyte 4) followed by restart once
   S6 exists.
 - **Depends on.** S5.2, S4.5, S4.6; recovery's slot writer (stub until S6:
@@ -651,7 +651,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
 - **File mode.** `execFSSYNCCONF` calls the extracted function; same bytes
   on the wire.
 - **Tests.** MTR on PMEM with `TimeBetweenGlobalCheckpoints=100`: GCPs
-  must keep advancing during DML, and `DUMP 2368 2` must show one barrier
+  must keep advancing during DML, and `DUMP 2372 2` must show one barrier
   per part per GCP at least (the observable is Q9). File mode: the full
   `ndb` MTR suite, since `execFSSYNCCONF` changed.
 - **Size.** S, 1.5 days.
@@ -680,7 +680,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
   checks `logPageCount >= 32` per part at start in PMEM mode
   (`DblqhInit.cpp:388`, where `noOfFreeLogPages = logPageCount`).
 - **Tests.** Error inserts 5083 and 5032 in PMEM mode (queue path, and
-  1221 abort), with `DUMP 2368 3` after. Autotest `testBasic -n
+  1221 abort), with `DUMP 2372 3` after. Autotest `testBasic -n
   PkUpdate` with `RedoBuffer=1M`.
 - **Size.** S, 1.5 days.
 
@@ -700,7 +700,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
 - **Tests.** MTR and autotest on PMEM with 3 LDMs and 4 log parts
   (`ThreadConfig=ldm={count=3},...`, `NoOfFragmentLogParts=4`), so
   `set_use_mutex_for_log_parts` (`13305-13349`) turns the mutex on; run
-  with the benchmark switch on and off, then `DUMP 2368 3`.
+  with the benchmark switch on and off, then `DUMP 2372 3`.
 - **Size.** S, 1 day.
 
 ### S5.7 Debug assertion for dependent sends
@@ -719,12 +719,12 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
   `15617`, start of `localCommitLab` `15358`.
 - **File mode.** The helper returns at once.
 - **Tests.** With the benchmark switch on, all MTR tests pass the checks.
-  A negative test: a debug-only DUMP sub-command (`DUMP 2368 4`) that skips
+  A negative test: a debug-only DUMP sub-command (`DUMP 2372 4`) that skips
   the next barrier; the next COMMITTED must hit the `ndbrequire`
   (autotest, crash expected).
 - **Size.** S, 1 day.
 
-### S5.8 Benchmark switch, counters and DUMP 2368
+### S5.8 Benchmark switch, counters and DUMP 2372
 
 - **Goal.** Measure the cost of persisting every COMMIT before X4.
 - **Switch.** `c_redo_pmem_persist_commit`. When set, a barrier runs at the
@@ -737,15 +737,15 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
 | `doWritePrepareLog` (dirty write) | after `removeLogTcrec` `13578`, before `unlock_log_part` `13579` | `redoPersist(signal, part)` |
 
   X4 replaces the condition with "durable operation" and keeps the calls.
-- **DUMP 2368** (`DumpStateOrd::LqhRedoPmem = 2368`, in
+- **DUMP 2372** (`DumpStateOrd::LqhRedoPmem = 2372`, in
   `DumpStateOrd.hpp` after `LqhGroupTableSizeHints` at `205`; handled in
-  `execDUMP_STATE_ORD` `44200`): `2368 0|1` switch off/on; `2368 2` print
+  `execDUMP_STATE_ORD` `44200`): `2372 0|1` switch off/on; `2372 2` print
   counters and the latency histogram per part to the cluster log;
-  `2368 3` verify the persisted range (S5.2); `2368 4` (debug builds only)
+  `2372 3` verify the persisted range (S5.2); `2372 4` (debug builds only)
   skip the next barrier (S5.7).
 - **Counters** of §3.2 feed the ndbinfo table of S2 (platform).
-- **Tests and benchmark.** `ndb_mgm -e "ALL DUMP 2368 1"`, run the
-  workload, `ndb_mgm -e "ALL DUMP 2368 2"`; repeat with `2368 0`. Workload:
+- **Tests and benchmark.** `ndb_mgm -e "ALL DUMP 2372 1"`, run the
+  workload, `ndb_mgm -e "ALL DUMP 2372 2"`; repeat with `2372 0`. Workload:
   `flexAsynch` update phase or sysbench `oltp_update_index` through
   mysqld, on real or emulated PMEM. Emulated PMEM gives the code-path cost,
   not the device cost.
@@ -756,7 +756,7 @@ redoEndOfRecord(part, file)            // called by every writer except FILLER a
 - **Goal.** The PMEM cases above in the test subtask's suite (S7 and the
   `memmap=` set-up are theirs).
 - **Cases this plan needs** (MTR suite on PMEM, names to be agreed):
-  `pmem_redo_basic` (initial start, DML, `DUMP 2368 3`); `pmem_redo_wrap`
+  `pmem_redo_basic` (initial start, DML, `DUMP 2372 3`); `pmem_redo_wrap`
   (S5.3); `pmem_redo_gcp` (S5.4); `pmem_redo_shared_parts` (S5.6);
   `pmem_redo_queue` (S5.5, error inserts 5083/5032); `pmem_redo_bench_switch`
   (S5.8 on, all checks pass). Autotest: `testBasic`, `testIndex`,
@@ -815,7 +815,7 @@ the NDBFS-thread callback.
 | SR_HEAD | Recovery fills the content; framing through `redoAppendFixed` with `ZSR_HEAD_TYPE`, 6 words |
 | Validators | S6 extends `PmemRedo::pageHeaderOk`/`recordOk` (spanning records, structure rules) in the same header, so writer and reader share one definition |
 | Torn-copy hook (S7) | A marked place in `redoCopyOut` between the copies and the drain; the test subtask adds its error insert there |
-| Numbers | This plan takes DUMP 2368. Error inserts for crash tests start at 5155 (test subtask) |
+| Numbers | This plan takes DUMP 2372. Error inserts for crash tests start at 5200 (test subtask) |
 
 **Provided:** all writers, `redoCopyOut`, `redoPersist`, `redoPersistOp`,
 `redoInitWritePosition`, `writeFillerPmem`, `redoAppendFixed`, the LSN
@@ -837,7 +837,7 @@ S3 (platform) ─────────── S4.8 ─────────
 |---|---|---|---|
 | PR1 "PMEM REDO format" | S4.1 | unit test | S1 `ndb_xxh3` |
 | PR2 "PMEM REDO writers" | S4.2-S4.7, S5.1 | unit test; file-mode regression (writers dispatch, `c_redo_pmem` false) | PR1 |
-| PR3 "PMEM REDO write path" | S4.8, S5.2-S5.5 | initial start and DML on `memmap=` PMEM, `DUMP 2368 3` | PR2, S1-S3 |
+| PR3 "PMEM REDO write path" | S4.8, S5.2-S5.5 | initial start and DML on `memmap=` PMEM, `DUMP 2372 3` | PR2, S1-S3 |
 | PR4 "PMEM REDO checks and benchmark switch" | S5.6-S5.9 | shared-part and benchmark tests | PR3 |
 
 Commits inside a PR follow the package IDs. Every PR runs the file-mode
@@ -872,7 +872,7 @@ S5 ≈ 18.5 (1 + 5 + 3 + 1.5 + 1.5 + 1 + 1 + 1.5 + 3).
 | `redoCopyPageZero` | method | `DblqhPmemRedo.cpp` | S5.3 |
 | `sendGcpSaveConf` | method | `DblqhMain.cpp` | S5.4 |
 | `redoCheckPersisted` | inline method | `Dblqh.hpp` | S5.7 |
-| `DumpStateOrd::LqhRedoPmem` = 2368 | enum | `include/kernel/signaldata/DumpStateOrd.hpp` | S5.8 |
+| `DumpStateOrd::LqhRedoPmem` = 2372 | enum | `include/kernel/signaldata/DumpStateOrd.hpp` | S5.8 |
 | `redoWriteLastFileSlot` | method (recovery) | `DblqhPmemRedo.cpp` | consumed |
 
 ---
@@ -886,7 +886,7 @@ S5 ≈ 18.5 (1 + 5 + 3 + 1.5 + 1.5 + 1 + 1 + 1.5 + 3).
 | D3 | E15 says "about 8 staging pages per part". With fewer than 10 free pages `count_free_log_pages` reports "buffer full", and every prepare would queue or fail with 1221 (F9) | `991`, `13383-13431` [V] | At least 16 pages for writing; ask for 32 (1 MB) per part, or SR's need if larger |
 | D4 | The FD is followed by "a FILLER to the page end" (E13), and the control area is in the last 256 bytes of page 0 of file 0 (E10), inside that FILLER's body. The write-path note zeroes filler bodies before the copy, which would overwrite the control area | design E10, E13; write path §4.1 | The FD FILLER body is never stored: the page-0 copy stops at the unit holding the FILLER header (S5.3). Other FILLERs (≤ 14 words) lie inside one unit and are zeroed in DRAM. Say this in the format note |
 | D5 | The design reserves 46 words per prepare. In step 1 no COMPLETE is written, so the second half must also be released at COMMIT, or `m_committed_words` grows without bound | `47888-47909` [V] | S4.7: release everything at COMMIT for non-durable operations |
-| D6 | The design's "benchmark switch (an error insert …)": ERROR_INSERT is not compiled in release builds, where benchmarks run (F14) | `pc.hpp:249-281` [V] | Use DUMP 2368 |
+| D6 | The design's "benchmark switch (an error insert …)": ERROR_INSERT is not compiled in release builds, where benchmarks run (F14) | `pc.hpp:249-281` [V] | Use DUMP 2372 |
 | D7 | `research_redo_log.md` §1.2: "the last mbyte of a file has one page less". The code reduces the first mbyte of the next file (F7) | `43827-43833` [V] | Correct the note; no code impact |
 | D8 | The initial-start head index (`ZPAGE_HEADER_SIZE + 2`) and the 2-word COMPLETED_GCI(1) image are not covered by the design's step list (F11) | `35409-35414`, `40451` [V] | S4.8 here, `initFourth` agreed with recovery |
 
@@ -907,7 +907,7 @@ S5 ≈ 18.5 (1 + 5 + 3 + 1.5 + 1.5 + 1 + 1 + 1.5 + 3).
    X4 places (TUP's loop on one row shares it), as planned; or one per
    COMMIT record inside `writeCommitLogPmem`? The first measures what X4
    will cost; the second is an upper bound.
-5. **DUMP 2368** and error inserts from 5155 for the test subtask: confirm.
+5. **DUMP 2372** and error inserts from 5200 for the test subtask: confirm.
 6. **Staging size**: 1 MB per part, or more if SR reads into the same
    buffer (recovery decides).
 7. **Persist-latency histogram**: `NdbTick_getCurrentTicks` costs a clock

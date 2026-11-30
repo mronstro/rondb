@@ -3,7 +3,7 @@
 # RONDB-1150 phase 9 (S5.6, S5.8, Q-A11): PMEM mode with 3 LDM threads
 # and 4 REDO log parts, so that a log part is also written by LDMs that do
 # not own it, under the log part mutex; each persist waits 3000 ns after
-# its fence. A cluster of its own for the counts of the DUMP 2368 lines.
+# its fence. A cluster of its own for the counts of the DUMP 2372 lines.
 [cluster_config.1]
 RedoLogMode=pmem
 __RedoLogPmemTestMode=nodax

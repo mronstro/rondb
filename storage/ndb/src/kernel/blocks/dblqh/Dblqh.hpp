@@ -5999,9 +5999,9 @@ public:
   bool c_redo_pmem_format;
   /**
    * RONDB-1150, PMEM format (impl_step1_lqh_write.md S5.8, Q-A11):
-   * c_redo_pmem_persist_commit is the benchmark switch of DUMP 2368 0|1,
+   * c_redo_pmem_persist_commit is the benchmark switch of DUMP 2372 0|1,
    * a barrier at the C places of E8 for every COMMIT;
-   * c_redo_pmem_skip_barrier skips the next of them (DUMP 2368 4, debug
+   * c_redo_pmem_skip_barrier skips the next of them (DUMP 2372 4, debug
    * builds), so that redoCheckPersisted() fails; and
    * c_redo_pmem_persist_delay_ns is __RedoLogPmemPersistDelayNs, the
    * time each persist waits after its fence.

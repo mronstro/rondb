@@ -4,14 +4,14 @@
 # the PMEM format through the mappings (impl_step1_lqh_write.md S4.8,
 # S5.2-S5.4): the initial images, the copy-out at the end of each record,
 # the persist at each GCP save, the mbyte and file switches with the
-# last-file slot. DUMP 2368 3 persists each log part and reads its log
+# last-file slot. DUMP 2372 3 persists each log part and reads its log
 # back through the mapping with the restart's scan; every log part must
 # end where it was persisted. ndb_redo_pmem_restart tests the restarts.
 
 let $cluster = $MYSQLTEST_VARDIR/mysql_cluster.1;
 
 --echo == 1 == the initial start wrote the first pages through the mapping
---exec $NDB_MGM -e "all dump 2368 3" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 3" >> $NDB_TOOLS_OUTPUT
 --sleep 2
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.1/ndbd.log
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.2/ndbd.log
@@ -40,7 +40,7 @@ while ($i) {
 SELECT COUNT(*), SUM(LENGTH(b)), MIN(b) = MAX(b) AS same FROM t1;
 
 --echo == 3 == every log part reads back through the mapping to its end
---exec $NDB_MGM -e "all dump 2368 3" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 3" >> $NDB_TOOLS_OUTPUT
 --sleep 2
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.1/ndbd.log
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.2/ndbd.log

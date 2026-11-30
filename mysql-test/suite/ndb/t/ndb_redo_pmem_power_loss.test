@@ -6,7 +6,7 @@
 # mapping keeps the old bytes of its lines until a drain of the writing
 # thread makes them persistent. Every stop of a data node but a graceful
 # shutdown is then a power loss: of the lines not yet persistent some
-# are kept, some torn and the rest restored. DUMP 2370 stops both data
+# are kept, some torn and the rest restored. DUMP 2374 stops both data
 # nodes so, and an abort restart stops one so, while updates run. A
 # restart must find each GCP that was saved before, and every UPDATE
 # is one transaction, so that all rows hold the same value.
@@ -48,7 +48,7 @@ EOF
 --sleep 3
 # Stop at the power loss, so that both nodes are down before the start
 --exec $NDB_MGM -e "all dump 2602 1" >> $NDB_TOOLS_OUTPUT
---exec $NDB_MGM -e "all dump 2370 0 500 100" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2374 0 500 100" >> $NDB_TOOLS_OUTPUT
 --exec $NDB_WAITER --not-started >> $NDB_TOOLS_OUTPUT
 --exec $NDB_MGM -e "all start" >> $NDB_TOOLS_OUTPUT
 --exec $NDB_WAITER >> $NDB_TOOLS_OUTPUT

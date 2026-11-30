@@ -33,7 +33,7 @@ let NDBAPITEST_ARGS=-n FillQueueREDOLog -l 1 T1;
 --source suite/ndb/include/run_ndbapitest.inc
 
 --echo == 2 == every log part reads back through the mapping to its end
---exec $NDB_MGM -e "all dump 2368 3" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 3" >> $NDB_TOOLS_OUTPUT
 --sleep 2
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.1/ndbd.log
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.2/ndbd.log
