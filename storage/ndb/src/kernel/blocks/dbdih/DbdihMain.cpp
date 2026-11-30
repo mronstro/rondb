@@ -18592,8 +18592,18 @@ void Dbdih::startGcpLab(Signal *signal) {
   if (m_micro_gcp.m_master.m_durable_gci != 0 &&
       (Uint64(m_micro_gcp.m_master.m_durable_gci) << 32) ==
           m_micro_gcp.m_master.m_new_gci) {
-    /* RONDB-1150, X7: the master stops after GCP_PREPARE(g) */
-    CRASH_INSERTION(7260);
+    if (ERROR_INSERTED(7260)) {
+      /**
+       * RONDB-1150, X7: the master stops after GCP_PREPARE(g). A stop here
+       * would take the GCP_PREPARE with it, still in the send buffer of
+       * this thread, and no node would know g: the stop comes when the
+       * signal has left, and until then execGCP_PREPARECONF() holds the
+       * GCP, so that no GCP_COMMIT(g) is sent.
+       */
+      jam();
+      signal->theData[0] = 9999;
+      sendSignalWithDelay(CMVMI_REF, GSN_NDB_TAMPER, signal, 200, 1);
+    }
   }
 }  // Dbdih::startGcpLab()
 
@@ -18610,6 +18620,12 @@ void Dbdih::execGCP_PREPARECONF(Signal *signal) {
 
   Uint64 gci = gci_lo | (Uint64(gci_hi) << 32);
   ndbrequire(gci == m_micro_gcp.m_master.m_new_gci);
+  if (ERROR_INSERTED(7260) && m_micro_gcp.m_master.m_durable_gci != 0 &&
+      gci == (Uint64(m_micro_gcp.m_master.m_durable_gci) << 32)) {
+    /* RONDB-1150, X7: GCP_PREPARE(g) is out, the master stops soon */
+    jam();
+    return;
+  }
   receiveLoopMacro(GCP_PREPARE, senderNodeId);
   //-------------------------------------------------------------
   // We have now received all replies. We are ready to continue

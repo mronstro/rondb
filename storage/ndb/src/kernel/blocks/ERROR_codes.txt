@@ -531,7 +531,9 @@ GCP Stop so that isolation is required to remove a node.
      recorded after any GCI, so that every node is stale (set in NOSTART)
 
 7260: RONDB-1150, X7: the master stops after it sent GCP_PREPARE of the
-      first GCI of an online activation of durable commits, g
+      first GCI of an online activation of durable commits, g: it holds
+      the GCP_PREPARECONFs and stops 200 ms later (NDB_TAMPER 9999 in
+      CMVMI), when the GCP_PREPARE has left its send buffer
 7261: RONDB-1150, X7: the master stops before the copy of the GCP save of
       g - 1 writes g into the sysfile (an activation not yet armed)
 7262: RONDB-1150, X5.7: crash in COPY_GCIREQ(RESTART_DURABLE), before the
