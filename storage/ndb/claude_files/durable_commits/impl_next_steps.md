@@ -1888,7 +1888,15 @@ Parts, each a commit to be built and tested:
      failed master answer with MasterFailure); the new master arms
      durable commits with g, the failed node takes g at its node restart,
      a SET returns at once, every transaction stays through the node
-     restart and a system restart with abort.
+     restart and a system restart with abort. On Linux x86_64
+     (2026-11-30) it failed with both nodes off: 7260 stopped the master
+     with GCP_PREPARE(g) still in its thread's send buffer, so no node
+     learned g. 7260 now holds the GCP_PREPARECONFs of g and stops the
+     master 200 ms later through NDB_TAMPER 9999, as 7227 does (commit
+     "RONDB-1150: X7, error insert 7260 stops the master when
+     GCP_PREPARE(g) has left"). Not tested since: a master that stops
+     before GCP_PREPARE(g) leaves (the SET fails, config 1 with durable
+     commits off, a second SET should turn them on).
    - `DurableActivateRefused`: with a node in RedoLogMode=file a SET sent
      alone through the management API fails (NotPmem), and durable
      commits stay off; the node's config has the value of the SET, as
@@ -1995,7 +2003,10 @@ numbers, extend the tools, document the feature.
 the E7 debug check; benchmark report; `redoLogReader` shows the durable
 records; rondb-docs chapters merged.
 
-**State (2026-11-27): X8.1 committed, X8.2 and X8.4 written, to be built and tested.**
+**State (2026-11-28): X8.1, X8.2 and X8.4 committed; X8.2 and X8.4 tested
+on Linux x86_64 (the suite alias `rondb_pmem_durable_adaptive`, 1645
+tests, all passed; `rondb_pmem_durable` also passes all its tests);
+X8.3 and X8.5 to do.**
 Re-scoped against the code: a durable COMMIT has its barrier at three C
 places, `commitReqLab()` after TUP's loop wrote the COMMITs (the hot
 path, a COMMIT or durable COMMIT from TC, packed or not), the log queue
@@ -2056,7 +2067,14 @@ holds: the dependent signals wait for the fence.
 - Config `RedoPersistScheme = immediate | adaptive`, default immediate
   until X8.3 shows the gain.
 
-**Written (2026-11-27), to be built and tested.** Changes to the plan:
+**Committed (2026-11-28), tested on Linux x86_64:** `./mtr
+--suite=rondb_pmem_durable_adaptive`, 1645 tests, all passed (with
+`ndb_redo_pmem_durable_adaptive`, `ndb_redo_pmem_config`,
+`ndb_redo_pmem_reader` and `ndbinfo_plans`). The first start on macOS
+found that ndbmtd runs `execSEND_PACKED` from the start of the LDM
+thread, before READ_CONFIG, so the park members are set in the `Dblqh`
+constructor (commit "RONDB-1150: X8.2, the park members set in the Dblqh
+constructor"). Changes to the plan:
 - The setting is the hidden test setting `__RedoLogPmemPersistScheme`
   (CFG 718, `immediate` default, `adaptive`), warned about by the
   management server, until X8.3 chooses a default; a visible
@@ -2119,7 +2137,8 @@ gci_lo, opCount, SR_HEAD; `--transid` to follow
 one transaction; `--simulate-sr R g` to list per part what step A would
 execute and leave in doubt (support tool).
 
-**Written (2026-11-27), to be built and tested.** Step 1 (phase 10)
+**Committed (2026-11-28), tested on Linux x86_64** (`ndb_redo_pmem_reader`
+in the run of `rondb_pmem_durable_adaptive`). Step 1 (phase 10)
 already prints COMPLETE, COMMIT with `durable`/`invalidated`, its transid,
 gci_hi/gci_lo and opCount, and SR_HEAD, and has `--transid`. Added:
 `--simulate-sr=R,g DIR` loads every file of the log part in DIR (the
