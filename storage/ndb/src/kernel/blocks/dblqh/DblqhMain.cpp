@@ -48956,7 +48956,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
     if (m_is_query_block) return;
     if (!c_redo_pmem_format) {
       if (instance() <= 1) {
-        infoEvent("DUMP 2368: RedoLogMode=pmem is not used on node %u",
+        infoEvent("DUMP 2372: RedoLogMode=pmem is not used on node %u",
                   getOwnNodeId());
       }
       return;
@@ -49023,7 +49023,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
       default:
         jam();
         if (instance() <= 1) {
-          infoEvent("DUMP 2368 %u: unknown, use 0|1 (persist at commit), "
+          infoEvent("DUMP 2372 %u: unknown, use 0|1 (persist at commit), "
                     "2 (counters), 3 (verify), 4 (skip a barrier, debug "
                     "builds) or 5|6 (a barrier per COMMIT, or per log part "
                     "and PACKED_SIGNAL or round)",
@@ -49066,7 +49066,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
     jam();
     /**
      * RONDB-1150 (recovery plan S7.1, S7.3), with
-     * __RedoLogPmemPowerLossEmulation: DUMP 2370 [seed [keep [tear]]]. A
+     * __RedoLogPmemPowerLossEmulation: DUMP 2374 [seed [keep [tear]]]. A
      * power loss of the REDO log now: of the lines not yet persistent,
      * keep and tear per mille are kept and torn (default 500 and 100),
      * the rest restored; seed 0 takes the time. Then the node stops as
@@ -49075,7 +49075,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
      */
     if (m_is_query_block || instance() > 1) return;
     if (!ndb_pmem_emul_active()) {
-      infoEvent("DUMP 2370: __RedoLogPmemPowerLossEmulation is not set on "
+      infoEvent("DUMP 2374: __RedoLogPmemPowerLossEmulation is not set on "
                 "node %u",
                 getOwnNodeId());
       return;
@@ -49089,7 +49089,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
     const Uint32 keep = len >= 3 ? signal->theData[2] : 500;
     const Uint32 tear = len >= 4 ? signal->theData[3] : 100;
     if (keep > 1000 || tear > 1000 - keep) {
-      infoEvent("DUMP 2370 %u %u %u: keep and tear are per mille, at most "
+      infoEvent("DUMP 2374 %u %u %u: keep and tear are per mille, at most "
                 "1000 together",
                 seed, keep, tear);
       return;
@@ -49097,7 +49097,7 @@ void Dblqh::execDUMP_STATE_ORD(Signal *signal) {
     ndb_pmem_emul_set_crash(seed, keep, tear);
     char buf[128];
     BaseString::snprintf(buf, sizeof(buf),
-                         "DUMP 2370: power loss of the REDO log, seed %u, "
+                         "DUMP 2374: power loss of the REDO log, seed %u, "
                          "keep %u, tear %u",
                          seed, keep, tear);
     g_eventLogger->info("LDM(%u): %s", instance(), buf);

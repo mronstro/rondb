@@ -52,7 +52,7 @@ phases name the files as they were when each phase was written.
 | 6 | 7 | Record format and reader module | S4.1, S6.2 | Unit tests over synthetic logs on the three platforms | 1 | **In progress**: `pmem_redo_format-t` and `pmem_redo_scan-t` (300 random logs from seed 1, then 10000 from a time-based seed) passed on macOS ARM64 (2026-11-02); Linux x86_64 and Linux ARM64 to be tested |
 | 7 | 8 | Record writers | S4.2–S4.7, S5.1 | Unit tests; file-mode regression | 6 | **In progress**: the PMEM record writers behind `c_redo_pmem_format` (false until phase 8), the reservation, the LSN helpers, `pmem_redo_writer-t`; passed on macOS ARM64 (2026-11-03), Linux x86_64 and Linux ARM64 to be tested |
 | 8 | 9 | PMEM REDO end to end: write path and recovery together (**M0.3**) | S4.8, S5.2–S5.5, S6.1, S6.3–S6.6 | Initial start, traffic, SR and NR in PMEM mode; the ledger in PMEM mode | 5, 7, ledger | **In progress**, in four parts (below): 8a-8d (control area and slots, write path, restart, the rest of S5.5) passed their commands on macOS ARM64 (reported 2026-11-05), the ledger too; Linux x86_64 and Linux ARM64 to be run |
-| 9 | 10 | Checks, benchmark switch, persist delay | S5.6–S5.9, Q-A11 | Shared log parts; debug send checks; `DUMP 2368` latency numbers | 8 | **In progress**: the fence check at unlock, the barriers at the C places of E8 behind the benchmark switch, the check of the dependent signals, `DUMP 2368 0`-`4`, `__RedoLogPmemPersistDelayNs`, `ndb_redo_pmem_shared_parts` and `ndb_redo_pmem_persist_check`; passed its commands on macOS ARM64 (reported 2026-11-07); the latency numbers to be measured; Linux x86_64 and Linux ARM64 to be run |
+| 9 | 10 | Checks, benchmark switch, persist delay | S5.6–S5.9, Q-A11 | Shared log parts; debug send checks; `DUMP 2372` latency numbers | 8 | **In progress**: the fence check at unlock, the barriers at the C places of E8 behind the benchmark switch, the check of the dependent signals, `DUMP 2372 0`-`4`, `__RedoLogPmemPersistDelayNs`, `ndb_redo_pmem_shared_parts` and `ndb_redo_pmem_persist_check`; passed its commands on macOS ARM64 (reported 2026-11-07); the latency numbers to be measured; Linux x86_64 and Linux ARM64 to be run |
 | 10 | 11 | Node restart and `redoLogReader` | S6.7, S6.8 | testNodeRestart subset; reader on files from crash tests | 8 | **In progress**: the node restart reviewed (no change) with `ndb_redo_pmem_node_restarts`; `ndb_redo_log_reader` reads the PMEM format, with `--find-end` and `--transid`, and `ndb_redo_pmem_reader` compares its end with phase 1 after node and system crashes; the full ndb suite passed on macOS ARM64 and Linux x86_64 (reported 2026-11-10) but for two tests, see Results; Linux ARM64 passed, and the fix on the three platforms (reported 2026-11-11) |
 | 11 | 12 | Power-loss emulation and crash inserts (**M0.4**) | S1.5, S7.1–S7.3, S7.5 | `pmem-redo-tests.txt` with power-loss emulation | 8, 10 | **In progress**, in three parts (below): 11a, the power-loss emulation in portlib, the crash hook and `DUMP 2374`, passed its commands (reported 2026-11-11); 11b, the crash inserts 5200-5217, the torn copy, the debug checks and `DUMP 2373`, passed its commands on the three platforms (reported 2026-11-12); 11c, the ledger at the crash inserts and power losses, `pmem_redo_dax.cnf`, `pmem_redo.skip` and the autotest lists, its ledger tests passed on macOS ARM64 and Linux (reported 2026-11-12), the ndb suite in PMEM mode on macOS ARM64 but for two tests, fixed (reported 2026-11-13); the rest of the suites and the atrt lists to be run |
 
@@ -463,7 +463,7 @@ every start. File mode is unchanged.
 
 | File | Change |
 |---|---|
-| `include/mgmapi/mgmapi_config_parameters.h` | Ids 711–715 (`CFG_DB_REDO_LOG_MODE`, `_REDO_LOG_PATH`, `_REDO_PMEM_TEST_MODE`, `_REDO_PMEM_POWER_LOSS_EMUL`, `_REDO_PMEM_COPY_METHOD`) and their values; 716 is kept for `DurableCommits` |
+| `include/mgmapi/mgmapi_config_parameters.h` | Ids 713–717 (`CFG_DB_REDO_LOG_MODE`, `_REDO_LOG_PATH`, `_REDO_PMEM_TEST_MODE`, `_REDO_PMEM_POWER_LOSS_EMUL`, `_REDO_PMEM_COPY_METHOD`) and their values; 718 is kept for `DurableCommits` |
 | `src/common/mgmcommon/ConfigInfo.cpp` | `RedoLogMode` (`file`, `pmem`), `FileSystemPathRedoLog`, `__RedoLogPmemTestMode` (`off`, `emulated`, `nodax`), `__RedoLogPmemPowerLossEmulation`, `__RedoLogPmemCopyMethod` (`auto`, `ntstore`, `movdir64b`, `clwb`). The checks are `checkRedoLogPmem()`, called from `checkDbConstraints` |
 | `include/util/RedoLogPaths.hpp`, `src/common/util/RedoLogPaths.cpp` | The parser of `FileSystemPathRedoLog`, in `ndbgeneral`; the unit test is in the same file |
 | `src/common/util/CMakeLists.txt` | `RedoLogPaths.cpp`; `RedoLogPaths-t` |
@@ -1155,14 +1155,14 @@ with the last-file slot, the initial images, and the restart's phases 1,
 | Part | Packages | Content | State |
 |---|---|---|---|
 | 8a | S6.3 (codecs), U5 | The control area of a log part: the config line and the two last-file slots, their builders (writer) and checks (reader); `pmem_redo_slot-t` | Built with 8b (2026-11-03); `ctest -R pmem_redo` not yet reported |
-| 8b | S4.8, S5.2-S5.5 | The write path: the initial images through the mapping, the copy-out at the end of each record, the persist, the mbyte and file switch with the slot, GCP_SAVEREQ with no FSSYNCREQ, the bypassed paths, `DUMP 2368 3` to verify the persisted log. `c_redo_pmem_format` is set in PMEM mode | `ndb.ndb_redo_pmem_write` and `ndb.ndb_basic` with `pmem_redo.cnf` passed on macOS ARM64 (2026-11-03), after the fix of the test's recursive CTE; the rest of the commands below to be run |
+| 8b | S4.8, S5.2-S5.5 | The write path: the initial images through the mapping, the copy-out at the end of each record, the persist, the mbyte and file switch with the slot, GCP_SAVEREQ with no FSSYNCREQ, the bypassed paths, `DUMP 2372 3` to verify the persisted log. `c_redo_pmem_format` is set in PMEM mode | `ndb.ndb_redo_pmem_write` and `ndb.ndb_basic` with `pmem_redo.cnf` passed on macOS ARM64 (2026-11-03), after the fix of the test's recursive CTE; the rest of the commands below to be run |
 | 8c | S6.1, S6.3-S6.6 | The restart: the reads from the mapping, the control area and the slot at phase 1, the exact end E and its zeroing, phase 3 on the new records with the COMMIT invalidation in place, phase 4 with the zeroing back to the head and the writer resume | First run on macOS ARM64: `ndb.ndb_basic` with `pmem_redo.cnf` hung in the initial start (decision 10, fixed); then all of its commands passed (reported 2026-11-05). Committed with 8a and 8b as "RONDB-1150: REDO log on PMEM end to end (step 1, phase 8a-8c)" |
 | 8d | S5.5 | The rest of S5.5: the asserts on the paths the PMEM format never takes, no IO tracker tick, the log-buffer-full assert, the RedoBuffer check at start, `ndb_redo_pmem_queue` | All of its commands passed on macOS ARM64 (reported 2026-11-05) |
 
 **Decision taken before 8b: the format comes on in 8b, and a PMEM-mode
 restart is refused until 8c.** The write path can then be tested on its
 own: an initial start, traffic and GCP saves in PMEM mode, checked
-through the mapping with `DUMP 2368 3`. A system or node restart in PMEM
+through the mapping with `DUMP 2372 3`. A system or node restart in PMEM
 mode stops with a message until 8c; an initial start or an initial node
 restart works. Phase 8 is one pull request, and its gate runs after 8c.
 
@@ -1204,10 +1204,10 @@ now calls with the same signal as before.
 
 | File | Change |
 |---|---|
-| `include/kernel/signaldata/DumpStateOrd.hpp` | `LqhRedoPmem = 2368` |
+| `include/kernel/signaldata/DumpStateOrd.hpp` | `LqhRedoPmem = 2372` |
 | `src/kernel/blocks/dblqh/Dblqh.hpp` | `LogPartRecord::m_pmem_slot_seq`, `m_pmem_dsc_recorded`, `m_pmem_dsc_flags`; the declarations below |
-| `src/kernel/blocks/dblqh/DblqhMain.cpp` | `c_redo_pmem_format = c_redo_pmem` at READ_CONFIG. A "write path" section after the phase 7 writers: `redoCopyPage` (a page from a W boundary to a W boundary, its header from the DRAM header when the copy starts at word 0), `redoCopyOut` (the filled pages and, unless only the filled ones, the current page, one fence, the pages released, the persisted LSN moved; the counters, one copy in 16 timed), `redoEndOfRecord`, `redoPadToUnit` (FILLER, or NEXT_MBYTE in the last unit of the mbyte), `redoPersist`, `writeFileHeaderOpenPmem` (FD, page 0, slot, page 1), `redoCopyPageZero` (up to the unit of the FD's FILLER header), `redoPmemInitFile`, `redoWriteLastFileSlot`, `redoPmemVerify`, `sendGcpSaveConf`. Calls: the copy-out at the end of `redoAppendFixed` and `writePrepareLogPmem`; `completedLogPage` links the page and returns; `writeNextLog` writes the NEXT_MBYTE and copies before the lap and the file change, then page 0 and the slot of a new file, no open of the next file, no error insert 5058; `writeFileHeaderOpen` goes to `writeFileHeaderOpenPmem`; `initWriteEndLab` writes the first pages through the mapping and goes on as after `INIT_FIRST_PAGE` and `WRITE_GCI_ZERO`; the NDBFS callback `execFSWRITEREQ` gives zeros; `initFourth` puts the head at word 48; `readSrFourthZeroLab` sets the write position and completes phase 4 with nothing to invalidate; `start_synch_gcp` persists each part after its COMPLETED_GCI and sends GCP_SAVECONF; `initGcpRecLab` persists every part and sends it. `ndbrequire` in `timeSup`, `ndbassert` in `openNextLogfile`, `writeLogfileLab`, `firstPageWriteLab`, `lastWriteInFileLab`, `writePageZeroLab`. `startphase3Lab` refuses a system or node restart. `DUMP 2368 3` runs `redoPmemVerify` on every log part of the LDM |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_write.{test,cnf}`, `r/` | New: PMEM mode with `nodax`, 4 files of 4 MB per log part, LCPs all the time, a GCP save every 500 ms. `DUMP 2368 3` after the initial start, then 64 rounds of updates of 4000 rows, about 22 MB per log part, which switch mbyte and file and wrap the log, then `DUMP 2368 3` again: every log part reads back to its persisted end, and ndbinfo shows barriers, fillers and timed persists on each |
+| `src/kernel/blocks/dblqh/DblqhMain.cpp` | `c_redo_pmem_format = c_redo_pmem` at READ_CONFIG. A "write path" section after the phase 7 writers: `redoCopyPage` (a page from a W boundary to a W boundary, its header from the DRAM header when the copy starts at word 0), `redoCopyOut` (the filled pages and, unless only the filled ones, the current page, one fence, the pages released, the persisted LSN moved; the counters, one copy in 16 timed), `redoEndOfRecord`, `redoPadToUnit` (FILLER, or NEXT_MBYTE in the last unit of the mbyte), `redoPersist`, `writeFileHeaderOpenPmem` (FD, page 0, slot, page 1), `redoCopyPageZero` (up to the unit of the FD's FILLER header), `redoPmemInitFile`, `redoWriteLastFileSlot`, `redoPmemVerify`, `sendGcpSaveConf`. Calls: the copy-out at the end of `redoAppendFixed` and `writePrepareLogPmem`; `completedLogPage` links the page and returns; `writeNextLog` writes the NEXT_MBYTE and copies before the lap and the file change, then page 0 and the slot of a new file, no open of the next file, no error insert 5058; `writeFileHeaderOpen` goes to `writeFileHeaderOpenPmem`; `initWriteEndLab` writes the first pages through the mapping and goes on as after `INIT_FIRST_PAGE` and `WRITE_GCI_ZERO`; the NDBFS callback `execFSWRITEREQ` gives zeros; `initFourth` puts the head at word 48; `readSrFourthZeroLab` sets the write position and completes phase 4 with nothing to invalidate; `start_synch_gcp` persists each part after its COMPLETED_GCI and sends GCP_SAVECONF; `initGcpRecLab` persists every part and sends it. `ndbrequire` in `timeSup`, `ndbassert` in `openNextLogfile`, `writeLogfileLab`, `firstPageWriteLab`, `lastWriteInFileLab`, `writePageZeroLab`. `startphase3Lab` refuses a system or node restart. `DUMP 2372 3` runs `redoPmemVerify` on every log part of the LDM |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_write.{test,cnf}`, `r/` | New: PMEM mode with `nodax`, 4 files of 4 MB per log part, LCPs all the time, a GCP save every 500 ms. `DUMP 2372 3` after the initial start, then 64 rounds of updates of 4000 rows, about 22 MB per log part, which switch mbyte and file and wrap the log, then `DUMP 2372 3` again: every log part reads back to its persisted end, and ndbinfo shows barriers, fillers and timed persists on each |
 | `mysql-test/suite/ndb/t/ndb_redo_pmem_paths.test`, `r/` | The counters column is now "persisted", 1 on every row, since the initial start already writes through the mapping |
 
 **Decisions taken in 8b.**
@@ -1240,7 +1240,7 @@ now calls with the same signal as before.
 7. **No staging check of RedoBuffer yet** (S5.5): the copy-out at the end
    of every record leaves at most the pages of one PREPARE in DRAM, 4,
    and MTR has 128 pages per log part.
-8. **`DUMP 2368 3` persists first** and scans from the start of the
+8. **`DUMP 2372 3` persists first** and scans from the start of the
    current mbyte with `PmemRedo::findEnd`, under the log part lock. The
    end must be the persisted LSN; the start of a page whose header is not
    yet stored counts as its first record position. It logs "PMEM REDO
@@ -1276,7 +1276,7 @@ the PMEM magic.
 | `src/kernel/blocks/dblqh/Dblqh.hpp` | Includes `PmemRedoScan.hpp`. `LogPartRecord::m_pmem_file_base`, `m_pmem_end`, `m_pmem_end_reason`, `m_pmem_exec_lap`, `m_pmem_inval_pending`, `m_pmem_zero_from`, `m_pmem_zero_to`, `m_pmem_unsafe_shutdown`. CONTINUEB `ZPMEM_SR_ZERO` (63). The declarations below |
 | `src/kernel/blocks/dblqh/DblqhMain.cpp` | A restart section after `redoPmemVerify`: `redoPmemView`; `redoPmemReadPages` (S6.1: pages copied from the mapping, FSREADCONF to the block); `redoPmemSrPhase1` (S6.3, S6.4: control area and slot, last mbyte and the GCIs of the last file's mbytes from their headers, the FDs of the files before it, E with `findEnd`, the rest of E's mbyte zeroed, then `closingSrLab`); `redoPmemCheckDirtyShutdown`; `redoPmemGciFromFd`; `redoPmemZero`; `redoPmemSrError`; `readCommitLogPmem`; `redoPmemCheckPrepare` (R6); `redoPmemInvalidateCommit` (E9); `redoPmemSrFourth` and `redoPmemSrZero` (S6.6: the invalidations fenced, `[ceilW(H), E)` zeroed one mbyte per signal backwards, the unit at H closed, the slot). Calls: `execFSOPENCONF` runs phase 1 when the last file of a part is mapped; `readSinglePage`, `readExecSr` and `readExecLog` read from the mapping; `openExecSrStartLab` sets the lap where a round starts and `execSr` counts it at file 0; `execSr` checks each record before E and stops at E, skips all but a COMMIT, a NEXT_MBYTE and a COMPLETED_GCI, reads a COMMIT with `readCommitLogPmem`, checks its PREPARE before the replay, invalidates it in place, reads the GCI from w2 and records the head after w3, and fences the invalidations at the end of a round; `readSrFourthPhaseLab` keeps the lap of phase 3 and zeroes the head page after the head; `readSrFourthZeroLab` runs `redoPmemSrFourth`; `initFourth` sets lap 1 and E = H; `execREAD_NODESCONF` calls `checkStartCompletedLab()` at an initial start (decision 10) |
 | `src/kernel/blocks/ndbfs/Ndbfs.cpp` | The start-time warning that PMEM mode still writes the REDO log as in file mode is gone; it stopped being true with 8b |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_restart.{test,cnf}`, `r/` | New: 5 files of 4 MB per log part. Updates that switch mbyte and file, a system restart, more updates, a system restart after all data nodes stop at once (`all restart -n -a`), a node restart of a node that stops at once while the other takes updates; the rows after each; phase 1's line per log part and restart; `DUMP 2368 3` after the restarts |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_restart.{test,cnf}`, `r/` | New: 5 files of 4 MB per log part. Updates that switch mbyte and file, a system restart, more updates, a system restart after all data nodes stop at once (`all restart -n -a`), a node restart of a node that stops at once while the other takes updates; the rows after each; phase 1's line per log part and restart; `DUMP 2372 3` after the restarts |
 | `mysql-test/suite/ndb/t/ndb_redo_pmem_restarts.test` | Its NDBT restarts read the PMEM format (phase 1's line in the node logs); the result is unchanged |
 | `mysql-test/suite/ndb/t/ndb_redo_pmem_write.test` | Comment only |
 
@@ -1312,7 +1312,7 @@ the PMEM magic.
    then says to restart with `--initial`. The stale handling is X6.
 9. **Not in 8c:** `ZMIN_READ_BUFFER_SIZE` 3 → 4 (pull request 0), a
    RedoBuffer of at least 43 pages (W D3), the crash inserts (phase 11),
-   `redoLogReader` (phase 10), DUMP 2369.
+   `redoLogReader` (phase 10), DUMP 2373.
 10. **`execREAD_NODESCONF` completes start phase 3 when phase 4 of the
     REDO log was first.** At an initial start DBLQH sends NDB_STTORRY
     once both READ_NODESCONF has come and phase 4 has completed; only
@@ -1344,7 +1344,7 @@ needs the ledger in PMEM mode (side track, S7.4, below).
 | File | Change |
 |---|---|
 | `src/kernel/blocks/dblqh/DblqhMain.cpp` | `ndbassert(!c_redo_pmem_format)` in `checkGcpCompleted` and in the wait states of `initFsopenconf` that open the next file. `timer_handling` ticks no IO tracker in the PMEM format. `writePrepareLog` asserts that the PMEM format is never short of log pages. READ_CONFIG refuses PMEM mode when RedoBuffer gives a log part fewer than 51 pages |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_queue.{test,cnf}`, `r/` | New, needs error inserts: `testBasic -n FillQueueREDOLog` (error insert 5083 queues every PREPARE until it times out) in PMEM mode, then `DUMP 2368 3` |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_queue.{test,cnf}`, `r/` | New, needs error inserts: `testBasic -n FillQueueREDOLog` (error insert 5083 queues every PREPARE until it times out) in PMEM mode, then `DUMP 2372 3` |
 
 **Decisions taken in 8d.**
 
@@ -1385,21 +1385,21 @@ and Q-A11. The checks that every store to the mapping is fenced before
 the log part is unlocked and that no signal goes before the COMMIT it
 depends on is persistent, the barriers at the C places of E8 that X4
 keeps for durable operations (here behind a benchmark switch), the
-sub-commands of `DUMP 2368`, and a delay after each persist that stands
+sub-commands of `DUMP 2372`, and a delay after each persist that stands
 in for slower persistent memory. File mode is unchanged but for one
 compare at each C place.
 
 | File | Change |
 |---|---|
-| `include/mgmapi/mgmapi_config_parameters.h` | `CFG_DB_REDO_PMEM_PERSIST_DELAY_NS` 717, now the highest DB id (716 stays kept for `DurableCommits`) |
+| `include/mgmapi/mgmapi_config_parameters.h` | `CFG_DB_REDO_PMEM_PERSIST_DELAY_NS` 719, now the highest DB id (718 stays kept for `DurableCommits`) |
 | `src/common/mgmcommon/ConfigInfo.cpp` | `__RedoLogPmemPersistDelayNs`, int 0-100000, default 0; `checkRedoLogPmem` warns that it is a test setting, and counts it among the settings that have no effect in file mode |
 | `src/mgmsrv/testConfig.cpp` | The value 500 and the default 0 reach the data node |
 | `include/kernel/signaldata/DumpStateOrd.hpp` | The comment of `LqhRedoPmem` lists sub-commands 0-4 |
 | `src/kernel/blocks/dblqh/Dblqh.hpp` | `LogPartRecord::m_pmem_unfenced`; `c_redo_pmem_persist_commit`, `c_redo_pmem_skip_barrier`, `c_redo_pmem_persist_delay_ns`; both `unlock_log_part` assert `m_pmem_unfenced == 0` (debug builds); inline `redoCheckPersisted()`, empty unless VM_TRACE or ERROR_INSERT; the new declarations |
-| `src/kernel/blocks/dblqh/DblqhMain.cpp` | `redoCopyPage` counts its bytes in `m_pmem_unfenced`, as do the copies of the config line and the slot; `redoPmemFence()` (drain, zero the count, then the delay) replaces `ndb_pmem_drain()` in `redoCopyOut`, `redoCopyPageZero`, `redoPmemInitFile` and `redoWriteLastFileSlot`. `writeCommitLogPmem` sets `m_redo_end_lsn` only for a durable COMMIT or with the switch on. `redoPersistCommit()` at the three C places (after TUP's loop in `commitReqLab` through `redoPersistOp()`, after `writeCommitLog` in `handle_queued_log_write` and in `doWritePrepareLog` for a dirty write). `redoCheckPersisted()` at the start of `localCommitLab` and `commitReplyLab`, before the COMMITCONF of an operation already committed, and in `completeTransNotLastLab` and `completeTransLastLab`. `DUMP 2368 0`/`1` (switch), `2` (counters of each log part to the cluster log, `redoPmemPrintCounters()`), `3` (verify, as before), `4` (debug builds: skip the next barrier); a message in file mode and for an unknown sub-command. READ_CONFIG reads the delay and logs it |
+| `src/kernel/blocks/dblqh/DblqhMain.cpp` | `redoCopyPage` counts its bytes in `m_pmem_unfenced`, as do the copies of the config line and the slot; `redoPmemFence()` (drain, zero the count, then the delay) replaces `ndb_pmem_drain()` in `redoCopyOut`, `redoCopyPageZero`, `redoPmemInitFile` and `redoWriteLastFileSlot`. `writeCommitLogPmem` sets `m_redo_end_lsn` only for a durable COMMIT or with the switch on. `redoPersistCommit()` at the three C places (after TUP's loop in `commitReqLab` through `redoPersistOp()`, after `writeCommitLog` in `handle_queued_log_write` and in `doWritePrepareLog` for a dirty write). `redoCheckPersisted()` at the start of `localCommitLab` and `commitReplyLab`, before the COMMITCONF of an operation already committed, and in `completeTransNotLastLab` and `completeTransLastLab`. `DUMP 2372 0`/`1` (switch), `2` (counters of each log part to the cluster log, `redoPmemPrintCounters()`), `3` (verify, as before), `4` (debug builds: skip the next barrier); a message in file mode and for an unknown sub-command. READ_CONFIG reads the delay and logs it |
 | `mysql-test/suite/ndb/ndb_redo_pmem_config.ini`, `t/` and `r/ndb_redo_pmem_config` | Node 4 also sets `__RedoLogPmemPersistDelayNs=500` |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_shared_parts.{test,cnf}`, `r/` | New: 3 LDM threads and 4 log parts (the mutex is on), a delay of 3000 ns; writes with the switch off, on and off; `DUMP 2368 2` must print 4 parts per node with the switch on and no persist under 2 us; `DUMP 2368 3` must verify all 4 |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_persist_check.{test,cnf}`, `r/` | New, needs error inserts: the switch on, then `1 DUMP 2368 4`; an update must stop node 1 at the check (its error log has the message), `StopOnError=0` brings it back by a node restart in PMEM mode, and every log part verifies |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_shared_parts.{test,cnf}`, `r/` | New: 3 LDM threads and 4 log parts (the mutex is on), a delay of 3000 ns; writes with the switch off, on and off; `DUMP 2372 2` must print 4 parts per node with the switch on and no persist under 2 us; `DUMP 2372 3` must verify all 4 |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_persist_check.{test,cnf}`, `r/` | New, needs error inserts: the switch on, then `1 DUMP 2372 4`; an update must stop node 1 at the check (its error log has the message), `StopOnError=0` brings it back by a node restart in PMEM mode, and every log part verifies |
 
 **Decisions taken in phase 9.**
 
@@ -1421,7 +1421,7 @@ compare at each C place.
    has written the COMMITs of the operations on the row: it persists the
    whole log part. The other operations of the row reach `commitReqLab`
    with their own COMMIT signal and find theirs persistent.
-4. **`DUMP 2368 4` skips the next barrier that is needed**, in each LDM
+4. **`DUMP 2372 4` skips the next barrier that is needed**, in each LDM
    that gets it; a barrier with nothing to persist does not use it up.
    The check then fails in the same signal, so the negative test is an
    MTR test rather than the autotest the plan named.
@@ -1451,9 +1451,9 @@ cd mysql-test
 ```
 
 **The latency numbers of the gate** are measured by hand, in a release
-build: a cluster in PMEM mode, `ALL DUMP 2368 1`, the update phase of
+build: a cluster in PMEM mode, `ALL DUMP 2372 1`, the update phase of
 `flexAsynch` (or sysbench `oltp_update_index` through mysqld), then
-`ALL DUMP 2368 2` for the counters; again with `ALL DUMP 2368 0`; and
+`ALL DUMP 2372 2` for the counters; again with `ALL DUMP 2372 0`; and
 with `__RedoLogPmemPersistDelayNs` at 0, 200 and 2000.
 
 **Results.** All of the commands passed on macOS ARM64 (reported
@@ -1565,7 +1565,7 @@ last command is the file-mode regression.
   leaves a file only when the change to the file is done and the next
   file is open, and the commit, abort and COMPLETED_GCI records that do
   not fit before the end of the file wait in the log queues. Error insert
-  5173 holds the open of the next file for that test.
+  5218 holds the open of the next file for that test.
 - `ndb_restore_debug` (Linux x86_64) failed once and passed on retry:
   the test sleeps 4 seconds for the data of the backup and then expects
   its rows in the backup log.
@@ -1607,10 +1607,10 @@ unchanged. Written in three parts:
 | `src/common/portlib/ndb_pmem.cpp` | Each thread that writes a mapping has a list of its pending lines with their 64-byte pre-images, oldest first, indexed by address, registered at its first write. `copy_nt` and `zero` record their lines as written back, `store32/64` as not, `flush` marks this thread's lines written back, `drain` drops the written-back ones; a full list drops its oldest line (persistent early); `unmap` drops the mapping's lines. A line that becomes pending while another thread has it pending is counted (`shared`). `freeze` takes every list's spin lock, which each write holds, with 1 s to wait; `power_fail` keeps, tears or restores every pending line of the stopped threads; `on_crash` does it once per process. Unit tests in `ndb_pmem-t`: drained lines stay, the others are restored; a store needs its flush; keep and tear; a zeroing inside lines; the full list; two threads on one line; a write waits while frozen; unmap |
 | `src/kernel/blocks/ndbfs/Ndbfs.cpp` | `__RedoLogPmemPowerLossEmulation=1` turns the emulation on at READ_CONFIG, 16384 lines per thread, with a warning at every start; it was refused since phase 3 |
 | `src/kernel/ndbd.cpp` | `NdbShutdown` loses the power for every type but `NST_Normal`, then logs what the power loss restored, tore and kept |
-| `include/kernel/signaldata/DumpStateOrd.hpp` | `LqhPmemPowerLoss = 2370` |
-| `src/kernel/blocks/dblqh/Dblqh.hpp`, `DblqhMain.cpp` | `redoPmemDrain()`: every drain of DBLQH, then nothing of the thread pending (debug builds). `redoPmemCheckGcpPersisted()` before GCP_SAVECONF, debug builds with the emulation: no thread has a line pending in the log each part of the LDM made persistent since the last check, `LogPartRecord::m_pmem_gcp_checked_lsn`. `DUMP 2370 [seed [keep [tear]]]`: the power-loss values (default the time, 500 and 100 per mille), then the node stops as after an error insert |
+| `include/kernel/signaldata/DumpStateOrd.hpp` | `LqhPmemPowerLoss = 2374` |
+| `src/kernel/blocks/dblqh/Dblqh.hpp`, `DblqhMain.cpp` | `redoPmemDrain()`: every drain of DBLQH, then nothing of the thread pending (debug builds). `redoPmemCheckGcpPersisted()` before GCP_SAVECONF, debug builds with the emulation: no thread has a line pending in the log each part of the LDM made persistent since the last check, `LogPartRecord::m_pmem_gcp_checked_lsn`. `DUMP 2374 [seed [keep [tear]]]`: the power-loss values (default the time, 500 and 100 per mille), then the node stops as after an error insert |
 | `mysql-test/suite/ndb/pmem_redo_powerloss.cnf` | New: `pmem_redo.cnf` with the emulation, for `--defaults-extra-file` |
-| `mysql-test/suite/ndb/t/ndb_redo_pmem_power_loss.{test,cnf}`, `r/` | New, needs error inserts: updates run in the background; `DUMP 2370` stops both data nodes (`DUMP 2602 1`: no start) and the system restart finds every row with one value; then an abort restart of node 1 under updates; each node log has its power losses |
+| `mysql-test/suite/ndb/t/ndb_redo_pmem_power_loss.{test,cnf}`, `r/` | New, needs error inserts: updates run in the background; `DUMP 2374` stops both data nodes (`DUMP 2602 1`: no start) and the system restart finds every row with one value; then an abort restart of node 1 under updates; each node log has its power losses |
 
 **Decisions taken in 11a.**
 
@@ -1629,7 +1629,7 @@ unchanged. Written in three parts:
    once.
 4. **A crash restores every pending line by default** (keep 0, tear 0),
    the contract of the platform plan and the harshest case for a missing
-   drain. `DUMP 2370` keeps 500 and tears 100 per mille by default, for
+   drain. `DUMP 2374` keeps 500 and tears 100 per mille by default, for
    holes, orphans and torn records; its seed, from the time when 0, is in
    the node log so that a run can be repeated.
 5. **The hook is at the entry of `NdbShutdown` for every type but
@@ -1644,8 +1644,8 @@ unchanged. Written in three parts:
    the writer's stores, and the restart's COMMIT flag stores stay pending
    across unlocks until the end of a round. The check before
    GCP_SAVECONF reads all threads' lists, so it covers shared log parts.
-8. **`DUMP 2370` comes in 11a**, though S7.1 lists it, as the trigger of
-   the 11a test; `DUMP 2369` comes with 11b.
+8. **`DUMP 2374` comes in 11a**, though S7.1 lists it, as the trigger of
+   the 11a test; `DUMP 2373` comes with 11b.
 
 **Commands for the pusher (11a).** On Linux x86_64, Linux ARM64 and macOS
 ARM64, in a build with error inserts:
@@ -1660,7 +1660,7 @@ cd mysql-test
 ./mtr --suite=ndb --parallel=auto
 ```
 
-The repeated run takes a new seed for `DUMP 2370` each time, so other
+The repeated run takes a new seed for `DUMP 2374` each time, so other
 lines are kept, torn and restored. The third MTR line runs tests that
 restart with abort or crash on an error insert, each stop then a power
 loss. The last command is the file-mode regression.

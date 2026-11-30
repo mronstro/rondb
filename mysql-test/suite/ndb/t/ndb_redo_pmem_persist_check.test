@@ -2,9 +2,9 @@
 --source have_ndb_error_insert.inc
 
 # RONDB-1150 phase 9 (impl_step1_lqh_write.md S5.7): with the benchmark
-# switch on (DUMP 2368 1) a signal that depends on a COMMIT goes only once
+# switch on (DUMP 2372 1) a signal that depends on a COMMIT goes only once
 # the COMMIT is persistent, which builds with error inserts check before
-# each such signal. DUMP 2368 4 makes data node 1 skip its next barrier at
+# each such signal. DUMP 2372 4 makes data node 1 skip its next barrier at
 # a COMMIT; the check before the dependent signal must then stop the
 # node. With StopOnError=0 it comes back by a node restart in PMEM mode,
 # and every log part of both nodes reads back through the mapping.
@@ -15,12 +15,12 @@ CREATE TABLE t1 (a INT PRIMARY KEY, b INT) ENGINE=NDB;
 INSERT INTO t1 VALUES (1,1), (2,2), (3,3);
 
 --echo == 1 == the benchmark switch on, the checks pass
---exec $NDB_MGM -e "all dump 2368 1" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 1" >> $NDB_TOOLS_OUTPUT
 --sleep 1
 UPDATE t1 SET b = b + 1;
 
 --echo == 2 == node 1 skips its next barrier, and the check stops it
---exec $NDB_MGM -e "1 dump 2368 4" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "1 dump 2372 4" >> $NDB_TOOLS_OUTPUT
 --sleep 1
 # The transaction may commit, or fail with the node
 --disable_query_log
@@ -64,8 +64,8 @@ EOF
 --exec $NDB_WAITER --timeout=300 >> $NDB_TOOLS_OUTPUT
 
 --echo == 4 == every log part reads back through the mapping to its end
---exec $NDB_MGM -e "all dump 2368 0" >> $NDB_TOOLS_OUTPUT
---exec $NDB_MGM -e "all dump 2368 3" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 0" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "all dump 2372 3" >> $NDB_TOOLS_OUTPUT
 --sleep 2
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.1/ndbd.log
 --exec grep -c "PMEM REDO verify ok" $cluster/ndbd.2/ndbd.log

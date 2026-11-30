@@ -80,7 +80,7 @@ Names follow `impl_step1_platform.md` (P) and `impl_step1_lqh_write.md`
 | `redoWriteLastFileSlot()` | W (file switch) |
 | `redoPmemCrashPoint()`, `redoPmemCopyTorn()` | W (hook sites) |
 | `m_pmem_end` (E) and the X5 hooks in §7 | X5 |
-| The GCP-progress observable that W asks for (its Q9): DUMP 2369 prints the last persisted `COMPLETED_GCI` and the persisted LSN per part | W S5.4 |
+| The GCP-progress observable that W asks for (its Q9): DUMP 2373 prints the last persisted `COMPLETED_GCI` and the persisted LSN per part | W S5.4 |
 
 ---
 
@@ -268,7 +268,7 @@ void Dblqh::redoWriteLastFileSlot(LogPartRecord *part, Uint32 fileNo, Uint32 lap
 ```
   It writes `seq = m_pmem_slot_seq + 1` into slot `seq & 1`, together with
   the current `m_pmem_dsc_recorded` and flags, then sets
-  `m_pmem_slot_seq = seq`. Error inserts 5162 and 5163 apply (S7.1).
+  `m_pmem_slot_seq = seq`. Error inserts 5207 and 5208 apply (S7.1).
 - **Dirty-shutdown count** (E17, Q4).
   - Read it per part with `ndb_pmem_dirty_shutdown(fd of file 0, &count)`
     (P S2.5). Compare it with the slot's recorded count. `ENOTSUP`
@@ -291,7 +291,7 @@ void Dblqh::redoWriteLastFileSlot(LogPartRecord *part, Uint32 fileNo, Uint32 lap
 (any part).
 
 **Tests:** U5; every restart (M1, A1–A4); A5 (mode switch refused, then
-accepted with `--initial`); crash tests 5162/5163; the reader prints both
+accepted with `--initial`); crash tests 5207/5208; the reader prints both
 slots (M3).
 **Depends on:** S6.2, P S1.3 and S2.5 (`ndb_pmem_*`, dirty-shutdown query), W S4.8 (initial
 format writes the control area).
@@ -339,7 +339,7 @@ exactly by scanning the last mbyte and zeroes `[E, end of mbyte(E))`.
     `m_pmem_end` and `m_pmem_end_reason`. Log one line per part: "PMEM
     REDO part p: end of log at file/page/index, reason".
   - **E.** `redoPmemZero(part, E, end of mbyte(E), forward)`, page 0 of a
-    file excepted, then drain. Error inserts 5172 (before) and 5167
+    file excepted, then drain. Error inserts 5217 (before) and 5212
     (during).
   - **F.** `srPhase1PartCompleted(signal, part)`: this is the code of
     `closingSrLab` `36582-36627`, moved into a function that both modes
@@ -366,7 +366,7 @@ free numbers, 62 and 63 in today's `Dblqh.hpp` [V; recheck at merge].
 touched apart from the move of its tail into `srPhase1PartCompleted`.
 
 **Tests:** U3/U4 (scan rule), A1/A2 (SR, NR), S7 torn-tail and crash
-tests, 5167/5172, `RestartFD` from testRedo (few FDs per page: many step-C
+tests, 5212/5217, `RestartFD` from testRedo (few FDs per page: many step-C
 reads).
 **Depends on:** S6.2, S6.3, P S3.6.
 **Size:** M, 4 days.
@@ -449,13 +449,13 @@ void Dblqh::redoPmemInvalidateCommit(LogPartRecord*, LogFileRecord*,
 - A rerun after a crash repeats the stores, because the same records lead
   to the same decisions (recovery §4.3).
 - A later round reads the flag from its fresh copy and skips the record.
-- Error insert 5169.
+- Error insert 5214.
 
 **File mode unchanged:** branches only. The NEXT_MBYTE and COMPLETED_GCI
 code moves into helpers that both modes call, with the same statements.
 
 **Tests:** U2 (layouts); A1 (SR replay); A4 (`testRestartGci`: rows and
-ROW_GCI64); 5169; M1.
+ROW_GCI64); 5214; M1.
 **Depends on:** S6.1, S6.2, S6.4 (E), W S4.3–S4.4 (layouts).
 **Size:** L, 5 days.
 **Risks and review points:**
@@ -497,8 +497,8 @@ closed by a FILLER before writing resumes).
   1. Zero `[ceilW(H), E)` backwards with `redoPmemZero(…, backwards, 32
      pages)`, page 0 of every file excepted, one drain per mbyte (as
      today's sync per mbyte, `39834-39848`). If `ceilW(H) ≥ E`, there is
-     nothing to zero; `[E, …)` was zeroed in phase 1. Error insert 5168.
-  2. Error insert 5170.
+     nothing to zero; `[E, …)` was zeroed in phase 1. Error insert 5213.
+  2. Error insert 5215.
   3. Close the unit at H, as in the write plan's resume contract (W §7.2):
      - If H is W-aligned, there is nothing to do.
      - If `[H, ceilW(H))` is the last unit of the mbyte, call
@@ -514,7 +514,7 @@ closed by a FILLER before writing resumes).
      call `redoInitWritePosition(part)`, which checks that the head is
      W-aligned and that the filled list is empty.
   4. `redoWriteLastFileSlot(part, currentLogfile.fileNo, logLap)`
-     (5162/5163).
+     (5207/5208).
   5. Send `ZSR_FOURTH_COMP`, as `execFSWRITECONF` does at `34750-34756`.
 - Not used in PMEM mode: `invalidateLogAfterLastGCI` `39534`,
   `writeFileInInvalidate` `39782`, `invalidateCloseFile` `39860`,
@@ -539,8 +539,8 @@ closed by a FILLER before writing resumes).
 **File mode unchanged:** branches only; the invalidation functions are
 untouched.
 
-**Tests:** U4 (the same procedure in the model), A1/A2, 5168/5170,
-5162/5163 during restart, A4 ledger.
+**Tests:** U4 (the same procedure in the model), A1/A2, 5213/5215,
+5207/5208 during restart, A4 ledger.
 **Depends on:** S6.4, S6.5, W S4.5 and S5.1 (`writeFillerPmem`,
 `writeNextMbytePmem`, `redoCopyOut`, `redoInitWritePosition`), W S5.3
 (the file switch that writes the slot).
@@ -635,8 +635,8 @@ need the three mechanisms below.
 All of them crash with `progError(NDBD_EXIT_ERROR_INSERT)` through
 `redoPmemCrashPoint(code)`. That function first applies M1 (if the
 journal is off) or M2 (if it is on) to the persist in flight.
-- The extra value is a seed (0 = derive from the time) and, for 5169 and
-  5171, a count.
+- The extra value is a seed (0 = derive from the time) and, for 5214 and
+  5216, a count.
 - Restart-time codes are set while the nodes are in NOSTART, with
   `CmvmiSetRestartOnErrorInsert`, as `runBug44952` does
   (`test/ndbapi/testNodeRestart.cpp:4303`) [V].
@@ -644,36 +644,36 @@ journal is off) or M2 (if it is on) to the persist in flight.
 **Free numbers.** `Next DBLQH 5155` (`src/kernel/blocks/ERROR_codes.txt:197`);
 5160 is in use (`:548`); 5155–5159 and 5161–5199 are free in `src/kernel`,
 `test` and `mysql-test/suite/ndb*` [V by grep]. The write plan leaves the
-numbers from 5155 to this plan (W F16, Q5) and the platform plan takes none.
-**Proposal:** 5200–5204 and 5206–5217 (5160 is skipped), then `Next DBLQH 5219`:
+numbers from 5200 to this plan (W F16, Q5) and the platform plan takes none.
+**Proposal:** 5200–5204 and 5206–5217 (5205 is not used), then `Next DBLQH 5219`:
 5218 holds the open of the next REDO log file (file mode, the hold at the
 end of a file, `ndb_redo_file_change_hold`).
 
 | Code | Site (today's code where S5 or S6 places it) | Effect |
 |---|---|---|
-| 5155 | `redoPersist` copy-out, any persist | Torn copy of this persist's units, no fence, crash |
-| 5156 | `writeNextLog` (`43801`) after NEXT_MBYTE is fenced (`43824-43826` today) | Crash before the next mbyte's header is stored |
-| 5157 | First copy into a new mbyte (header unit) | Torn header unit, crash |
-| 5158 | File switch, after the old file's end is fenced (`43845` area) | Crash before the new FD page is copied |
-| 5159 | File switch, FD page copy (`writeFileHeaderOpen` `36073`) | Torn page-0 copy, crash |
-| 5161 | File switch, after the FD is fenced | Crash before the slot write |
-| 5162 | `redoWriteLastFileSlot` | Random subset of the slot's 8-byte chunks stored, no fence, crash (file switch and phase 4) |
-| 5163 | After the slot fence | Crash before the first record of the new file, or before `ZSR_FOURTH_COMP` |
-| 5164 | `start_synch_gcp` (`33957`), after `writeCompletedGciLog` in all parts | Crash before any persist |
-| 5165 | GCP save, one part's persist | Torn copy of that part's persist, crash |
-| 5166 | GCP save, all parts persisted | Crash before GCP_SAVECONF (`33828`, `33909`, `34298`) |
-| 5167 | Phase 1 zeroing (S6.4 E) | Crash after a random prefix, last batch not drained |
-| 5168 | Phase 4 zeroing (S6.6 step 1) | Crash after a random number of pages, backwards |
-| 5169 | `redoPmemInvalidateCommit` | Crash after the N-th flag store, before its drain (N = extra, default 1) |
-| 5170 | Phase 4 after zeroing | Crash before the close at H |
-| 5171 | Any `ndb_pmem_drain` on this node | Crash at the K-th drain after arming, just before it (K = extra, else random 1–1000); full effect needs M2 |
-| 5172 | Phase 1, E found | Crash before the zeroing: the next run must find the same E |
+| 5200 | `redoPersist` copy-out, any persist | Torn copy of this persist's units, no fence, crash |
+| 5201 | `writeNextLog` (`43801`) after NEXT_MBYTE is fenced (`43824-43826` today) | Crash before the next mbyte's header is stored |
+| 5202 | First copy into a new mbyte (header unit) | Torn header unit, crash |
+| 5203 | File switch, after the old file's end is fenced (`43845` area) | Crash before the new FD page is copied |
+| 5204 | File switch, FD page copy (`writeFileHeaderOpen` `36073`) | Torn page-0 copy, crash |
+| 5206 | File switch, after the FD is fenced | Crash before the slot write |
+| 5207 | `redoWriteLastFileSlot` | Random subset of the slot's 8-byte chunks stored, no fence, crash (file switch and phase 4) |
+| 5208 | After the slot fence | Crash before the first record of the new file, or before `ZSR_FOURTH_COMP` |
+| 5209 | `start_synch_gcp` (`33957`), after `writeCompletedGciLog` in all parts | Crash before any persist |
+| 5210 | GCP save, one part's persist | Torn copy of that part's persist, crash |
+| 5211 | GCP save, all parts persisted | Crash before GCP_SAVECONF (`33828`, `33909`, `34298`) |
+| 5212 | Phase 1 zeroing (S6.4 E) | Crash after a random prefix, last batch not drained |
+| 5213 | Phase 4 zeroing (S6.6 step 1) | Crash after a random number of pages, backwards |
+| 5214 | `redoPmemInvalidateCommit` | Crash after the N-th flag store, before its drain (N = extra, default 1) |
+| 5215 | Phase 4 after zeroing | Crash before the close at H |
+| 5216 | Any `ndb_pmem_drain` on this node | Crash at the K-th drain after arming, just before it (K = extra, else random 1–1000); full effect needs M2 |
+| 5217 | Phase 1, E found | Crash before the zeroing: the next run must find the same E |
 
-**DUMP codes** (2368 is taken by W S5.8; 2369 and 2370 are free [V,
+**DUMP codes** (2372 is taken by W S5.8; 2373 and 2374 are free [V,
 `include/kernel/signaldata/DumpStateOrd.hpp` ends at 2367 for LQH]):
-- `LqhPmemRedoInfo = 2369`: print per part the control area, the chosen
+- `LqhPmemRedoInfo = 2373`: print per part the control area, the chosen
   slot, E with its reason, the persisted LSN and the pending flag stores.
-- `LqhPmemPowerLoss = 2370 [seed]`: M2 power loss now, then crash. Used
+- `LqhPmemPowerLoss = 2374 [seed]`: M2 power loss now, then crash. Used
   to crash all nodes at once.
 
 **Files:** `ERROR_codes.txt`, the DBLQH sites above,
@@ -692,7 +692,7 @@ threads never run REDO code.
 ```
 // For each 64-byte line of [dst, dst+len): skip (old bytes stay), copy,
 // or tear (each 8-byte chunk old or new), chosen by a seeded PRNG.
-// No fence. Used by 5155, 5157, 5159, 5162, 5165 when M2 is off.
+// No fence. Used by 5200, 5202, 5204, 5207, 5210 when M2 is off.
 void Dblqh::redoPmemCopyTorn(Uint8 *dst, const Uint8 *src, Uint32 len, Uint64 seed);
 ```
 It produces exactly the A2 state: holes followed by valid data, orphans,
@@ -742,7 +742,7 @@ against `impl_step1_platform.md`]:
 - So **one hook at the entry of `NdbShutdown`** replaces the three points
   P suggests, and also covers abort restarts and the watchdog:
   `if (ndb_pmem_emul_active() && type != NST_Normal) { freeze;
-  power_fail(seed, keep, tear); }`. The seed comes from DUMP 2370 or the
+  power_fail(seed, keep, tear); }`. The seed comes from DUMP 2374 or the
   error insert's extra value, otherwise from the time.
 - Every in-process crash or abort restart of an emulated node then becomes
   a power loss, including `NdbRestarter::restartAll(abort=true)`. Only an
@@ -764,7 +764,7 @@ against `impl_step1_platform.md`]:
   - a COMPLETED_GCI that is gone after GCP_SAVECONF.
   The ledger (S7.4), "corrupt before E" or "end of log without last GCI"
   then reports it.
-- Error insert 5171 puts the crash point at random drains: page-full
+- Error insert 5216 puts the crash point at random drains: page-full
   copies, mbyte and file switches, GCP save, zeroing and flag stores are
   all hit over many runs.
 
@@ -827,9 +827,9 @@ which threads did not park.
 |---|---|
 | `GciLedgerSR` | Writers for T s; `restartAll(abort)`; wait started; verify; loop |
 | `GciLedgerNR` | Writers; abort-restart one random node; verify after it rejoins; then a full SR and verify |
-| `GciLedgerTornTail` | Writers; `insertErrorInAllNodes(5155)` (each node crashes at its next persist with a torn copy); SR; verify; clean SR; verify |
-| `GciLedgerCrashPoints` | For each code in {5155–5172} except 5160: arm it (in NOSTART for restart-time codes); drive until it fires; restart; verify; clean restart; verify |
-| `GciLedgerPowerLoss` | Needs M2. Writers; DUMP 2370 to all nodes, or 5171 with a random K; SR; verify. 200 loops in the weekly run |
+| `GciLedgerTornTail` | Writers; `insertErrorInAllNodes(5200)` (each node crashes at its next persist with a torn copy); SR; verify; clean SR; verify |
+| `GciLedgerCrashPoints` | For each code in {5200–5217} except 5205: arm it (in NOSTART for restart-time codes); drive until it fires; restart; verify; clean restart; verify |
+| `GciLedgerPowerLoss` | Needs M2. Writers; DUMP 2374 to all nodes, or 5216 with a random K; SR; verify. 200 loops in the weekly run |
 
 The checker runs in file mode as well, so validate it on today's code
 first: `GciLedgerSR` must pass in file mode before any PMEM code lands.
@@ -1083,7 +1083,7 @@ S7.2, S7.1 (after S5 and S6.6) ── S7.3 (after S1 journal) ─┴── S7.5
 | Block fields | `c_redo_pmem_unsafe_shutdown` | `Dblqh.hpp` |
 | CONTINUEB | `ZPMEM_SR_PHASE1` (62), `ZPMEM_SR_ZERO` (63) | `Dblqh.hpp` |
 | Error inserts | 5200–5204, 5206–5217 (§S7.1); `Next DBLQH 5219` (5218 is taken) | `ERROR_codes.txt` |
-| DUMP | `LqhPmemRedoInfo` 2369, `LqhPmemPowerLoss` 2370 | `DumpStateOrd.hpp` |
+| DUMP | `LqhPmemRedoInfo` 2373, `LqhPmemPowerLoss` 2374 | `DumpStateOrd.hpp` |
 | Hook | power loss at `NdbShutdown` entry | `src/kernel/ndbd.cpp:1443` |
 | Tests | `pmem_redo_format-t`, `pmem_redo_scan-t`, `pmem_redo_slot-t`; `testRestartGci` cases `GciLedger*`; `testSystemRestart -n PmemRedoModeSwitch`; MTR `ndb_pmem_*`; `pmem_redo*.cnf`, `pmem_redo.skip`; `pmem-redo-tests.txt`, `pmem-redo-long-tests.txt`; `ConfigFactory.pm` rule `fix_redo_log_path` | — |
 
@@ -1203,9 +1203,9 @@ S7.2, S7.1 (after S5 and S6.6) ── S7.3 (after S1 journal) ─┴── S7.5
    lead to `NdbShutdown`, so one hook replaces them.
 7. **Fix `ZMIN_READ_BUFFER_SIZE` in file mode too?** (Design issue 5.)
    **Answered (Q-A6):** yes, a separate bug fix for both modes.
-8. **Error-insert numbers.** 5155–5172 (skipping 5160) assume the write
-   plan takes none, as W F16 says; confirm when merging. DUMP 2369 and
-   2370 here, 2368 in W.
+8. **Error-insert numbers.** 5200–5217 (skipping 5205) assume the write
+   plan takes none, as W F16 says; confirm when merging. DUMP 2373 and
+   2374 here, 2372 in W.
 9. **CONTINUEB numbers 62 and 63.** Check them at merge against the CTE
    branches, which add codes.
 10. **Media errors during the scan** (recovery Q6). Step 1 relies on the

@@ -76,7 +76,7 @@ transaction; new test passes; existing takeover tests in
 
 ### X1.2 Tests (S, 3 pd)
 
-- New error insert **8320**: the takeover TC delays its COMPLETEREQ round
+- New error insert **8340**: the takeover TC delays its COMPLETEREQ round
   by 2 s. The test checks that the API has no commit ack during the delay.
 - `test/ndbapi/testNodeRestart.cpp`: case `TakeoverReadBackupRYW`. Write a
   row of a READ_BACKUP table, kill the TC node after COMMITTED (existing EI
@@ -610,7 +610,7 @@ X4.12 and X4.14. Q-B1-B3, B8 answered, B4, B9, B12 taken
 (`implementation_plan.md` §5).
 
 Part 1 written, to be tested:
-- `__DurableCommits` (CFG 716, hidden until X7 makes it the online
+- `__DurableCommits` (CFG 718, hidden until X7 makes it the online
   `DurableCommits`), refused without `RedoLogMode=pmem` by the management
   server and by DIH. g is 1, not the first GCI after the start: the same
   on every node, also one that joins by a node restart; X5's condition
@@ -1643,7 +1643,7 @@ handled; a node restart after activation works; activation refused with a
 file-mode node or an old version.
 
 **State (2026-11-27): parts 1-4 committed; parts 5a and 5 written, to be built and tested.** Re-scoped against the code first: only the start-time
-path existed. `__DurableCommits` (CFG 716) set
+path existed. `__DurableCommits` (CFG 718) set
 `m_micro_gcp.m_durable_gci = 1` in `Dbdih::initCommonData()`, and g lived
 nowhere else: not in the sysfile, not in a signal. A system restart took
 g from the config (`srDurableParams()`), and so did a node restart. TC
@@ -1680,7 +1680,7 @@ Changes to the plan below, found by the re-scope:
 
 Parts, each a commit to be built and tested:
 1. Config and version gate (X7.1 at start, X7.6): `__DurableCommits`
-   becomes `DurableCommits` (CFG 716 kept), with a warning when data
+   becomes `DurableCommits` (CFG 718 kept), with a warning when data
    nodes differ; `ndbd_support_durable_commits()`; the stale "not yet
    complete" warning of `checkRedoLogPmem()` replaced, and the start line
    for the test modes (Q-A1); the `.cnf` files and tests renamed.
@@ -2076,7 +2076,7 @@ thread, before READ_CONFIG, so the park members are set in the `Dblqh`
 constructor (commit "RONDB-1150: X8.2, the park members set in the Dblqh
 constructor"). Changes to the plan:
 - The setting is the hidden test setting `__RedoLogPmemPersistScheme`
-  (CFG 718, `immediate` default, `adaptive`), warned about by the
+  (CFG 720, `immediate` default, `adaptive`), warned about by the
   management server, until X8.3 chooses a default; a visible
   `RedoPersistScheme` then. `immediate` is X8.1.
 - No dirty-parts mask and no CONTINUEB: `c_redo_parked` (512 entries,
@@ -2320,10 +2320,24 @@ LQH codes below 5180.
 | Block | Range | Codes |
 |---|---|---|
 | DBLQH | 5180–5199 | 5180 crash after COMMIT persisted, before COMMITTED/forward; 5181 after COMPLETE written (not fenced, revision 15), before local commit; 5182 after local commit, before COMPLETE/COMPLETED; 5183 delay COMPLETE at primary 3 s; 5184 unused (was the crash after a rule-F ABORT); 5185 skip COMPLETE records (debug, forces fallback); 5186 SR crash after step A; 5187 during the step-B rescan; 5188 mid-invalidation in step C; 5189 after SR_HEAD, before START_RECCONF; 5190 step-B batch size 1 |
-| DBTC | 8340–8359 | 8340 takeover delays COMPLETEREQ 2 s (X1); 8341 crash after the COMMIT of the first operation; 8342 after its COMPLETE; 8323 treat the next node failure as a participant failure; 8324 crash takeover TC during the F abort |
+| DBTC | 8340–8359 | 8340 takeover delays COMPLETEREQ 2 s (X1); 8341 crash after the COMMIT of the first operation; 8342 after its COMPLETE; 8343 treat the next node failure as a participant failure; 8344 crash takeover TC during the F abort |
 | DBDIH | 7260–7279 | 7260 crash master after GCP_PREPARE(activate); 7261 crash after GCP_COMMIT(g), before save of g − 1; 7262 crash during COPY_GCIREQ(RESTART_DURABLE); 7263 delay activation |
 | QMGR | 990–998 | 990 crash after the node-failure record, before PREP_FAILCONF; 991 skip the record (negative test) |
 | NDBCNTR | 1040–1049 | 1040 report unsafe shutdown; 1041 ignore received node-failure records (negative test) |
+
+**Renumbered at the rebase onto 26.10-main (44022e34fc8, 2026-11-30).**
+26.10-main had taken numbers of this branch, so the branch's moved:
+DBLQH error inserts 5155-5159 and 5161-5173 by 45 (5200-5204 and
+5206-5218, 5205 unused; 5180-5199 unchanged); DBTC 8320-8339 to
+8340-8359; DUMP 2368-2371 (`LqhRedoPmem`, `LqhPmemRedoInfo`,
+`LqhPmemPowerLoss`, `QmgrStopOnNodeFailure`) to 2372-2375; the CFG ids
+711-718 by 2, to 713-720 (`CFG_DB_DURABLE_COMMITS` 718,
+`CFG_DB_REDO_PMEM_PERSIST_SCHEME` 720). The commits from step 1 phase
+11b on were renumbered as they were rebased; the commit "RONDB-1150:
+the branch's numbers after the rebase onto 26.10-main" renumbers the
+DUMP codes of the earlier ones in tests and messages, and the docs. The
+plans keep what they verified at the time ("free", "Next DBLQH 5155"),
+with the old numbers.
 
 ### 12.3 ndbinfo additions
 

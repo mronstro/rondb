@@ -106,7 +106,7 @@ regression tests in file mode.
 | 7 | Format and reader module | S4.1, S6.2 | Unit tests over synthetic logs, on the three platforms: framing, every torn, stale-lap and orphan case | 2 |
 | 8 | Record writers | S4.2–S4.7, S5.1 | Unit tests; file-mode regression | 7 |
 | 9 | **PMEM REDO end to end** | S4.8, S5.2–S5.5, S6.1, S6.3–S6.6 | Initial start, traffic, SR and NR in PMEM mode; ledger in PMEM mode (**M0.3**) | 6, 8 |
-| 10 | Checks and benchmark switch | S5.6–S5.9, persist delay (Q-A11) | Shared log parts; debug send checks; `DUMP 2368` persist-latency numbers, also with `__RedoLogPmemPersistDelayNs` at 200–2000 ns | 9 |
+| 10 | Checks and benchmark switch | S5.6–S5.9, persist delay (Q-A11) | Shared log parts; debug send checks; `DUMP 2372` persist-latency numbers, also with `__RedoLogPmemPersistDelayNs` at 200–2000 ns | 9 |
 | 11 | Node restart and `redoLogReader` | S6.7, S6.8 | testNodeRestart subset; reader on files from crash tests | 9 |
 | 12 | Power-loss testing | S1.5, S7.1–S7.3, S7.5 | Power-loss emulation and crash inserts in `pmem-redo-tests.txt`, run before every push of PMEM code (**M0.4**) | 9, 11 |
 
@@ -164,7 +164,7 @@ design changes are recorded in `pmem_redo_design.md` §6.
 | R14 | Checksum functions | `ndb_xxh3_64(buf, len)` and `ndb_xxh3_64_seed(buf, len, seed)` give the results of `XXH3_64bits` and `XXH3_64bits_withSeed`. A record that crosses a page header chains its body hash through the seed (E4) | platform |
 | R15 | Base-path fallback | `get_base_path()` falls back to the main file system path when the REDO path is unset. Cleanup at initial start must never act on an unset REDO path, or it wipes the whole node file system. PMEM mode only, by R18 | platform |
 | R16 | `secondFileFlags` | Never initialised by DBLQH; zero it before the new use | platform issue 4 |
-| R17 | Numbers | DUMP 2372 (benchmark), 2373 (state), 2374 (power loss now). DBLQH error inserts 5200–5204 and 5206–5217 for step 1 (5160 and 5218 are taken; next free becomes 5174); 5180–5199 for later steps | write, recovery, next steps |
+| R17 | Numbers | DUMP 2372 (benchmark), 2373 (state), 2374 (power loss now). DBLQH error inserts 5200–5204 and 5206–5217 for step 1 (5205 is not used and 5218 is taken; next free becomes 5219); 5180–5199 for later steps | write, recovery, next steps |
 | R18 | REDO path in file mode (**answered, Q-A2**) | `FileSystemPathRedoLog` is used **only in PMEM mode**. File mode keeps its REDO files exactly where they are today, under `FileSystemPath`; NDBFS treats the parameter as unset there. If it is set in file mode, the management server warns that it has no effect. Switching a node back from PMEM mode to file mode leaves the old files under the REDO path; the user removes them | architect |
 
 ### 2.4 Testing without CI
@@ -260,7 +260,7 @@ the ones marked * need your decision, see §5):
 | DBLQH | `c_redo_pmem`; `LogFileRecord::m_pmem_base`; `LogPartRecord::m_pmem_persisted_lsn`; `TcConnectionrec::m_redo_end_lsn`; `redoPersist`, `redoPersistOp`, `redoCopyOut`, `redoPadToUnit`, `redoEndOfRecord`, `redoInitWritePosition`, `redoWriteLastFileSlot`; format constants in `PmemRedoFormat.hpp`; reader in `PmemRedoScan` |
 | Files | REDO files stay `D<8+p>/DBLQH/S<n>.FragLog`, under the REDO path of the part's NUMA node |
 | ndbinfo | `redo_log_pmem` (step 1); `durable_commits`, `durable_commit_stats`, `node_failure_records` (later steps) |
-| Error inserts | DBLQH 5155–5172 (step 1), 5180–5199 (later); DBTC 8320–8339; DBDIH 7260–7279; QMGR 990–998; NDBCNTR 1040–1049 |
+| Error inserts | DBLQH 5200–5217 (step 1), 5180–5199 (later); DBTC 8340–8359; DBDIH 7260–7279; QMGR 990–998; NDBCNTR 1040–1049 |
 | DUMP | 2372–2374 (step 1) |
 | Platforms | Linux x86_64, Linux ARM64, macOS ARM64 (Q-A5); not macOS x86_64 |
 | Tests | Unit tests with `NDB_ADD_TEST` and `TAPTEST`; MTR with `--defaults-extra-file=suite/ndb/pmem_redo.cnf` (`nodax`) or `pmem_redo_dax.cnf` (`memmap=`, `MTR_NDB_PMEM_DIR`); autotest lists `pmem-redo-tests.txt` and `pmem-redo-long-tests.txt` with about 50 existing restart cases in PMEM mode; no CI, the pusher runs them (§2.4) |

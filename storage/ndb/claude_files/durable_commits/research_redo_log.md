@@ -106,7 +106,7 @@ always return to the **owning** LDM **[V]** (`DblqhMain.cpp:41105`,
 | Page | `ZPAGE_SIZE` = 8192 words = **32 KB** (`logPageWord[8192]`). `ZPAGE_HEADER_SIZE` = 32 words. Old comments saying "8 kbyte" or a "12-word header" are stale **[V]** | `Dblqh.hpp:177-180`, `2780` |
 | Usable words per mbyte | `(8192-32)*32`; the last mbyte of a file has one page less **[V]** | `DblqhMain.cpp:43815-43834` |
 | Page 0 of each file | File descriptor (FD) page. In file 0, page 0 also records "last file in use" (`ZPOS_FILE_NO`) and is rewritten at every file change **[V]** | `DblqhMain.cpp:36073-36170`, `35130-35204` |
-| Per-mbyte metadata (in memory, also written into FD pages) | `logMaxGciCompleted[mb]`, `logMaxGciStarted[mb]`, `logLastPrepRef[mb]` (oldest live prepare as `fileNo<<16 | mbyte`), set in `writeFileDescriptor` at each mbyte start **[V]** | `Dblqh.hpp:2371-2388`, `DblqhMain.cpp:36019-36066` |
+| Per-mbyte metadata (in memory, also written into FD pages) | `logMaxGciCompleted[mb]`, `logMaxGciStarted[mb]`, `logLastPrepRef[mb]` (oldest live prepare as `fileNo<<16 | mbyte`), set in `writeFileDescriptor` at each mbyte start **[V]** | `Dblqh.hpp:2375-2388`, `DblqhMain.cpp:36019-36066` |
 
 ### 1.3 In-memory log buffer ("RedoBuffer")
 

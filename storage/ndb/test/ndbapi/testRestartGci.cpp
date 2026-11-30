@@ -1112,7 +1112,7 @@ int ledgerCleanRestart(NDBT_Context *ctx, NDBT_Step *step) {
 /**
  * RONDB-1150 (recovery plan S7.1): the crash error inserts of the PMEM
  * REDO log, those of the write path and those of a restart; 5207 and 5208
- * act in both (5160 belongs to another test).
+ * act in both (5205 is not used).
  */
 const Uint32 LEDGER_WRITE_CODES[] = {5200, 5201, 5202, 5203, 5204, 5206,
                                      5207, 5208, 5209, 5210, 5211, 5216};
