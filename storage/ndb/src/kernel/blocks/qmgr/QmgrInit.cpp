@@ -169,8 +169,8 @@ void Qmgr::initData() {
   c_stop_on_node_failure = false;
   c_nodeFailBase = nullptr;
   c_nodeFailSeq = 0;
-  c_nodeFailLastSeq = 0;
-  c_nodeFailLastNodes.clear();
+  c_nodeFailPendingSeq = 0;
+  c_nodeFailPendingNodes.clear();
   std::memset(c_nodeFailRecGci, 0, sizeof(c_nodeFailRecGci));
   c_durableWaitLogged = false;
   c_durableLogWaitLogged = false;

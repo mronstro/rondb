@@ -973,9 +973,14 @@ class Qmgr : public SimulatedBlock {
    */
   Uint8 *c_nodeFailBase;
   Uint64 c_nodeFailSeq;
-  /* The failure recorded last, until COMMIT_FAILREQ commits it */
-  Uint64 c_nodeFailLastSeq;
-  NdbNodeBitmask c_nodeFailLastNodes;
+  /**
+   * The failures recorded since the last COMMIT_FAILREQ, which commits
+   * them: the seq of the first record, 0 for none, and the nodes. A
+   * failure prepared in several rounds (PREP_FAILREF) is recorded in
+   * each, every record from c_nodeFailPendingSeq on.
+   */
+  Uint64 c_nodeFailPendingSeq;
+  NdbNodeBitmask c_nodeFailPendingNodes;
   void readNodeFailFile();
   void openNodeFailFile();
   int mapNodeFailFile();

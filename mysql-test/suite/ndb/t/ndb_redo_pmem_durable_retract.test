@@ -1,0 +1,101 @@
+--source include/have_ndb.inc
+--source have_ndb_error_insert.inc
+
+# RONDB-1150 X6.3: a node that loses the arbitration of a node failure
+# stops before COMMIT_FAILREQ and has committed nothing without the
+# failed nodes, so retractNodeFailures() takes back its records of them.
+# A failure prepared in two rounds (PREP_FAILREF) is recorded in both; the
+# second record goes into the slot of the first, and both are taken back,
+# so that the record from before the failure is the latest again. Error
+# insert 994 has the president prepare the next failure in two rounds,
+# lose the arbitration of it, and restart. Node x, of the other node
+# group, fails: the president's latest record of x must be the one from
+# before, while the two nodes left record x and the president, win the
+# arbitration and commit.
+
+let $p = `SELECT DISTINCT president FROM ndbinfo.membership`;
+let $x = `SELECT MIN(node_id) FROM ndbinfo.membership WHERE group_id <> (SELECT group_id FROM ndbinfo.membership WHERE node_id = $p)`;
+let RETRACT_P = $p;
+let RETRACT_X = $x;
+let $record = SELECT IFNULL((SELECT CONCAT(seq, '/', gci_hi, '/', failure_no) FROM ndbinfo.node_failure_records WHERE node_id = $p AND failed_node_id = $x), 'none');
+let $before = `$record`;
+
+# The lines of the two rounds and of the retraction in the president's
+# ndbd.log, which keeps its earlier starts: count them now, then wait for
+# one more of each.
+--perl
+  use strict;
+  my $vardir = $ENV{MYSQLTEST_VARDIR};
+  my $log = "$vardir/mysql_cluster.1/ndbd.$ENV{RETRACT_P}/ndbd.log";
+  my $file = "$vardir/tmp/redo_pmem_durable_retract.txt";
+  my $x = $ENV{RETRACT_X};
+  my ($rounds, $retracts) = (0, 0);
+  open(my $in, '<', $log) or die "Cannot open $log: $!\n";
+  while (<$in>) {
+    $rounds++ if /QMGR: error insert 994, a second prepare round/;
+    $retracts++
+      if /QMGR: node-failure file: the failure of node $x is taken back/;
+  }
+  close($in);
+  open(my $fh, '>', $file) or die "Cannot open $file: $!\n";
+  print $fh "$rounds $retracts\n";
+  close($fh);
+EOF
+
+--exec $NDB_MGM -e "$p ERROR 994" >> $NDB_TOOLS_OUTPUT
+
+--echo == 1 == node x fails; the president prepares it in two rounds, loses the arbitration and restarts
+--exec $NDB_MGM -e "$x restart -n -a" >> $NDB_TOOLS_OUTPUT
+--perl
+  use strict;
+  my $vardir = $ENV{MYSQLTEST_VARDIR};
+  my $log = "$vardir/mysql_cluster.1/ndbd.$ENV{RETRACT_P}/ndbd.log";
+  my $file = "$vardir/tmp/redo_pmem_durable_retract.txt";
+  my $x = $ENV{RETRACT_X};
+  open(my $in, '<', $file) or die "Cannot open $file: $!\n";
+  my ($rounds0, $retracts0) = split(' ', <$in>);
+  close($in);
+  my $deadline = time() + 120;
+  my ($rounds, $retracts);
+  while (1) {
+    ($rounds, $retracts) = (0, 0);
+    open(my $fh, '<', $log) or die "Cannot open $log: $!\n";
+    while (<$fh>) {
+      $rounds++ if /QMGR: error insert 994, a second prepare round/;
+      $retracts++
+        if /QMGR: node-failure file: the failure of node $x is taken back/;
+    }
+    close($fh);
+    last if ($rounds > $rounds0 && $retracts > $retracts0) ||
+            time() >= $deadline;
+    select(undef, undef, undef, 0.2);
+  }
+  print "second prepare round: ", $rounds - $rounds0, "\n";
+  print "failure of node x taken back: ", $retracts - $retracts0, "\n";
+EOF
+--exec $NDB_WAITER --wait-nodes=$x --not-started >> $NDB_TOOLS_OUTPUT
+--exec $NDB_MGM -e "$x start" >> $NDB_TOOLS_OUTPUT
+--exec $NDB_WAITER >> $NDB_TOOLS_OUTPUT
+--source include/ndb_not_readonly.inc
+
+--echo == 2 == the president's latest record of x is the one from before the failure
+let $after = `$record`;
+let $retracted = `SELECT '$before' = '$after'`;
+--echo retracted: $retracted
+if (!$retracted)
+{
+  --echo node $p, its record of node $x before: $before, after: $after
+}
+
+--echo == 3 == the two nodes left recorded x and the president, and committed both
+--disable_query_log
+eval SELECT COUNT(*) AS records_of_x FROM ndbinfo.node_failure_records
+       WHERE failed_node_id = $x AND node_id NOT IN ($p, $x);
+eval SELECT COUNT(*) AS records_of_president
+       FROM ndbinfo.node_failure_records
+       WHERE failed_node_id = $p AND node_id NOT IN ($p, $x);
+--enable_query_log
+SELECT COUNT(*) AS pending FROM ndbinfo.node_failure_records WHERE pending = 1;
+
+--remove_file $MYSQLTEST_VARDIR/tmp/redo_pmem_durable_retract.txt
+--remove_file $NDB_TOOLS_OUTPUT

@@ -529,6 +529,10 @@ GCP Stop so that isolation is required to remove a node.
      of the REDO log at the start (set in NOSTART)
 993: RONDB-1150, X6.3: at the start take every other node's failure as
      recorded after any GCI, so that every node is stale (set in NOSTART)
+994: RONDB-1150, X6.3: the president prepares the next node failure in two
+     rounds, the second as after a PREP_FAILREF with the same nodes, then
+     loses the arbitration of it, retracts the records of both rounds and
+     restarts (CRASH_INSERTION in stateArbitCrash)
 
 7260: RONDB-1150, X7: the master stops after it sent GCP_PREPARE of the
       first GCI of an online activation of durable commits, g: it holds

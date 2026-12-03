@@ -8128,6 +8128,15 @@ void Qmgr::writeStartState(bool unsafe) {
  * another (NodeFailFile::outlived()). Error insert 991 skips it (a test
  * that must see the divergence of D3), 990 stops the node after it,
  * before PREP_FAILCONF.
+ *
+ * X6.3: a failure prepared in more than one round (the president sends a
+ * new PREP_FAILREQ after a PREP_FAILREF) is recorded in each. A node
+ * whose latest record is from an earlier round, not yet committed, gets
+ * the new one in the same slot, so that the other slot keeps its record
+ * from before the failure for retractNodeFailures(). A torn overwrite
+ * leaves that earlier record, as a retraction does: the node then stops
+ * before it sends PREP_FAILCONF of this round, and has committed nothing
+ * without the failed nodes.
  */
 void Qmgr::recordNodeFailures(const NdbNodeBitmask &nodes, Uint32 failNo) {
   if (c_nodeFailBase == nullptr) return;
@@ -8138,12 +8147,17 @@ void Qmgr::recordNodeFailures(const NdbNodeBitmask &nodes, Uint32 failNo) {
   const Dbdih *dih = (const Dbdih *)globalData.getBlock(DBDIH, instance());
   const Uint32 gciHi = dih->nodeFailGciHi();
   const Uint64 seq = ++c_nodeFailSeq;
+  if (c_nodeFailPendingSeq == 0) c_nodeFailPendingSeq = seq;
   Uint32 line[NodeFailFile::LINE_WORDS];
   for (Uint32 nodeId = nodes.find_first(); nodeId != NdbNodeBitmask::NotFound;
        nodeId = nodes.find_next(nodeId + 1)) {
     NodeFailFile::Record r;
     Uint32 slot;
-    NodeFailFile::latest(c_nodeFailBase, nodeId, &r, &slot);
+    if (NodeFailFile::latest(c_nodeFailBase, nodeId, &r, &slot) &&
+        r.seq >= c_nodeFailPendingSeq) {
+      jam();
+      slot = 1 - slot;  // The slot of the pending record
+    }
     r.nodeId = nodeId;
     r.gciHi = gciHi;
     r.failNo = failNo;
@@ -8156,8 +8170,7 @@ void Qmgr::recordNodeFailures(const NdbNodeBitmask &nodes, Uint32 failNo) {
         nodeId, gciHi, failNo);
   }
   ndb_pmem_drain();
-  c_nodeFailLastSeq = seq;
-  c_nodeFailLastNodes = nodes;
+  c_nodeFailPendingNodes.bitOR(nodes);
   CRASH_INSERTION(990);
 }
 
@@ -8181,6 +8194,29 @@ void Qmgr::execPREP_FAILCONF(Signal *signal) {
      *----------------------------------------------------------------------*/
     return;
   }  // if
+  if (ERROR_INSERTED(994) && ERROR_INSERT_EXTRA == 0 &&
+      replyNodePtr.i == getOwnNodeId()) {
+    /**
+     * RONDB-1150, X6.3: once this node has recorded the failure, a second
+     * prepare round of it, as after a PREP_FAILREF with the same nodes;
+     * handleArbitCheck() then loses the arbitration
+     */
+    jam();
+    SET_ERROR_INSERT_VALUE2(994, 1);
+    g_eventLogger->info(
+        "QMGR: error insert 994, a second prepare round of failure %u",
+        cfailureNr);
+    cfailureNr = cfailureNr + 1;
+    ndbrequire(cfailureNr != 0);
+    for (nodePtr.i = 1; nodePtr.i < MAX_NDB_NODES; nodePtr.i++) {
+      ptrAss(nodePtr, nodeRec);
+      if (nodePtr.p->phase == ZRUNNING) {
+        jamLine(nodePtr.i);
+        sendPrepFailReq(signal, nodePtr.i);
+      }  // if
+    }    // for
+    return;
+  }
   ptrCheckGuard(replyNodePtr, MAX_NDB_NODES, nodeRec);
   replyNodePtr.p->sendPrepFailReqStatus = Q_NOT_ACTIVE;
   for (nodePtr.i = 1; nodePtr.i < MAX_NDB_NODES; nodePtr.i++) {
@@ -8358,8 +8394,8 @@ void Qmgr::execCOMMIT_FAILREQ(Signal *signal) {
      *-----------------------------------------------------------------------*/
     ccommitFailureNr = TfailureNr;
     /* RONDB-1150, X6.3: committed, no longer taken back */
-    c_nodeFailLastSeq = 0;
-    c_nodeFailLastNodes.clear();
+    c_nodeFailPendingSeq = 0;
+    c_nodeFailPendingNodes.clear();
 
     Uint32 nodeFailIndex = TfailureNr % MAX_DATA_NODE_FAILURES;
     NodeFailRec *TnodeFailRec = &nodeFailRec[nodeFailIndex];
@@ -9318,6 +9354,12 @@ void Qmgr::handleArbitCheck(Signal *signal) {
       DEB_ARBIT(("Arbit state = ARBIT_RUN in 943"));
       arbitRec.state = ARBIT_RUN;
     }
+    if (ERROR_INSERTED(994) && ERROR_INSERT_EXTRA == 1) {
+      /* RONDB-1150, X6.3: after the second round (execPREP_FAILCONF()) */
+      ndbout << "Losing the arbitration after a second prepare round"
+             << " (error insert 994)" << endl;
+      sd->output = CheckNodeGroups::Lose;
+    }
     switch (sd->output) {
       case CheckNodeGroups::Win:
         jam();
@@ -10121,6 +10163,8 @@ void Qmgr::execARBIT_CHOOSEREF(Signal *signal) {
  */
 void Qmgr::stateArbitCrash(Signal *signal) {
   jam();
+  /* RONDB-1150, X6.3: before every way of stopping below */
+  retractNodeFailures();
   if (arbitRec.newstate) {
     jam();
     CRASH_INSERTION((Uint32)910 + arbitRec.state);
@@ -10135,32 +10179,34 @@ void Qmgr::stateArbitCrash(Signal *signal) {
   CRASH_INSERTION(938);
   CRASH_INSERTION(943);
   CRASH_INSERTION(944);
-  retractNodeFailures();
+  CRASH_INSERTION(994);
   progError(__LINE__, NDBD_EXIT_ARBIT_SHUTDOWN,
             "Arbitrator decided to shutdown this node");
 }
 
 /**
- * RONDB-1150, X6.3: this node lost the arbitration of the failure it
- * recorded last, before its COMMIT_FAILREQ, and stops: it committed
+ * RONDB-1150, X6.3: this node lost the arbitration of the failures it
+ * recorded since the last COMMIT_FAILREQ, and stops: it committed
  * nothing without those nodes, so its records of them are no evidence.
- * In a split of two nodes each would else make the other stale. The
- * slot of each holding that record is zeroed, and the one before it is
- * the latest again. A crash before the zeroing leaves it; the other side
- * then may find no node to restore the node group with (X6.4).
+ * In a split of two nodes each would else make the other stale. Every
+ * slot holding such a record, of any prepare round, is zeroed, and the
+ * record from before the failure is the latest again (recordNodeFailures()
+ * keeps it in the other slot). A crash before the zeroing leaves them;
+ * the other side then may find no node to restore the node group with
+ * (X6.4).
  */
 void Qmgr::retractNodeFailures() {
-  if (c_nodeFailBase == nullptr || c_nodeFailLastSeq == 0) return;
-  for (Uint32 nodeId = c_nodeFailLastNodes.find_first();
+  if (c_nodeFailBase == nullptr || c_nodeFailPendingSeq == 0) return;
+  for (Uint32 nodeId = c_nodeFailPendingNodes.find_first();
        nodeId != NdbNodeBitmask::NotFound;
-       nodeId = c_nodeFailLastNodes.find_next(nodeId + 1)) {
+       nodeId = c_nodeFailPendingNodes.find_next(nodeId + 1)) {
     for (Uint32 index = 0; index < 2; index++) {
       Uint8 *const line =
           c_nodeFailBase + NodeFailFile::slotOffset(nodeId, index);
       NodeFailFile::Record r;
       if (NodeFailFile::slotValid(reinterpret_cast<const Uint32 *>(line),
                                   nodeId, index, &r) &&
-          r.seq == c_nodeFailLastSeq) {
+          r.seq >= c_nodeFailPendingSeq) {
         ndb_pmem_zero(line, NodeFailFile::LINE_BYTES);
       }
     }
@@ -10170,8 +10216,8 @@ void Qmgr::retractNodeFailures() {
         nodeId);
   }
   ndb_pmem_drain();
-  c_nodeFailLastSeq = 0;
-  c_nodeFailLastNodes.clear();
+  c_nodeFailPendingSeq = 0;
+  c_nodeFailPendingNodes.clear();
 }
 
 /**
@@ -11713,8 +11759,8 @@ void Qmgr::execDBINFO_SCANREQ(Signal *signal) {
     case Ndbinfo::NODE_FAILURE_RECORDS_TABLEID: {
       /**
        * RONDB-1150, X7.5: the latest record of each node in the
-       * node-failure file, none while it is not mapped. Pending: the
-       * failure recorded last, before its COMMIT_FAILREQ.
+       * node-failure file, none while it is not mapped. Pending: recorded
+       * since the last COMMIT_FAILREQ, in any prepare round.
        */
       jam();
       if (c_nodeFailBase == nullptr) break;
@@ -11722,8 +11768,9 @@ void Qmgr::execDBINFO_SCANREQ(Signal *signal) {
         NodeFailFile::Record r;
         Uint32 slot;
         if (!NodeFailFile::latest(c_nodeFailBase, nodeId, &r, &slot)) continue;
-        const bool pending =
-            r.seq == c_nodeFailLastSeq && c_nodeFailLastNodes.get(nodeId);
+        const bool pending = c_nodeFailPendingSeq != 0 &&
+                             r.seq >= c_nodeFailPendingSeq &&
+                             c_nodeFailPendingNodes.get(nodeId);
         Ndbinfo::Row row(signal, req);
         row.write_uint32(getOwnNodeId());
         row.write_uint32(nodeId);
