@@ -1,0 +1,13 @@
+== 1 == node x fails; the president prepares it in two rounds, loses the arbitration and restarts
+second prepare round: 1
+failure of node x taken back: 1
+== 2 == the president's latest record of x is the one from before the failure
+retracted: 1
+== 3 == the two nodes left recorded x and the president, and committed both
+records_of_x
+2
+records_of_president
+2
+SELECT COUNT(*) AS pending FROM ndbinfo.node_failure_records WHERE pending = 1;
+pending
+0

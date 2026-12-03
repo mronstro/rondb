@@ -1445,10 +1445,23 @@ X6.5-X6.9 written, to be built and tested.
   sysfile to QMGR and NDBCNTR (`sysfileRestorableGci()`,
   `sysfileNodeGroup()`, `sysfileLastCompletedGci()`), in the same thread.
 - Also decided: a node that loses an arbitration stops before the
-  COMMIT_FAILREQ of the failure it recorded last, and committed nothing
-  without those nodes; `retractNodeFailures()` zeroes the slots of that
-  record before `stateArbitCrash()` stops it, so that in a split of two
-  nodes the loser does not make the winner stale. A crash before the
+  COMMIT_FAILREQ of the failures it recorded since the last one, and
+  committed nothing without those nodes; `retractNodeFailures()` zeroes
+  the slots of those records first thing in `stateArbitCrash()`, before
+  any of its crash inserts, so that in a split of two nodes the loser
+  does not make the winner stale. A failure prepared in several rounds
+  (the president sends a new PREP_FAILREQ after a PREP_FAILREF) is
+  recorded in each: QMGR keeps the seq of the first record since the
+  last COMMIT_FAILREQ (`c_nodeFailPendingSeq`) and the nodes, a later
+  round writes over a node's pending record in its slot, so that the
+  other slot keeps the record from before the failure, and the
+  retraction zeroes every record from that seq on. Alternating slots
+  there left the first round's record as the latest after the
+  retraction, and overwrote the record from before. Error insert 994
+  (a second prepare round on the president, then a lost arbitration and
+  a restart) and MTR `ndb_redo_pmem_durable_retract` (4 nodes) test it:
+  the president's latest record of the failed node is the one from
+  before the failure. A crash before the
   zeroing, or a losing partition of several nodes whose non-president
   nodes keep their records, can still leave a node group with no node to
   restore it (X6.4 stops the restart with its message); that needs the

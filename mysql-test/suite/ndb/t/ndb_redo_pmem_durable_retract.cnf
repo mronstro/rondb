@@ -1,0 +1,33 @@
+!include ../my.cnf
+
+# RONDB-1150 X6.3: durable commits on 4 data nodes in 2 node groups, as
+# ndb_redo_pmem_durable_partial.cnf, so that the nodes left after the
+# president and a node of the other node group fail can win the
+# arbitration.
+[cluster_config.1]
+NoOfReplicas=                  2
+ndbd=,,,
+ndb_mgmd=
+mysqld=,
+ndbapi=,,,,,,,,,,,
+RedoLogMode=pmem
+__RedoLogPmemTestMode=nodax
+DurableCommits=1
+NoOfFragmentLogFiles=5
+FragmentLogFileSize=4M
+TimeBetweenLocalCheckpoints=6
+TimeBetweenGlobalCheckpoints=500
+
+[mysqld]
+# Make all mysqlds use cluster
+ndbcluster
+ndb-wait-connected=20
+ndb-wait-setup=60
+ndb-extra-logging=99
+skip-log-bin
+skip-log-replica-updates
+
+[ENV]
+NDB_CONNECTSTRING=             @mysql_cluster.1.ndb_connectstring
+MASTER_MYPORT=                 @mysqld.1.1.port
+MASTER_MYPORT1=                @mysqld.2.1.port
