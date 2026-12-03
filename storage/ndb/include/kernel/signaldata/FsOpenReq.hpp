@@ -158,6 +158,11 @@ class FsOpenReq {
   static constexpr Uint32 OM_REDO_PATH = 0x40000000;
   static constexpr Uint32 REDO_PATH_SHIFT = 8;  // secondFileFlags bits 8-11
   static constexpr Uint32 REDO_PATH_MASK = 0xF;
+  /**
+   * REDO path numbers: 0-7 the paths of FileSystemPathRedoLog in the
+   * order given, one per NUMA domain (or one for all); 8-14 not used;
+   * 15 FileSystemPath. See GlobalData::theRedoPmemPath.
+   */
   static constexpr Uint32 REDO_PATH_FS = 0xF;
   static Uint32 getRedoPathNo(Uint32 secondFileFlags) {
     return (secondFileFlags >> REDO_PATH_SHIFT) & REDO_PATH_MASK;

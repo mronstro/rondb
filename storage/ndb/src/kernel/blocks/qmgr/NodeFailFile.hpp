@@ -50,6 +50,9 @@
  * holds the record before it. Only the latest failure of a node matters
  * (DI-12). Node id 0 is no node: its slots hold the start state of this
  * node (X6.7), so that the header is written only when the file is made.
+ * After the slots of the node ids, two slots for each of PATH_RECORDS
+ * REDO paths hold the path's dirty-shutdown count at the last start
+ * (X6.7); they fit in the last page, which a file without them has zero.
  */
 namespace NodeFailFile {
 
@@ -58,9 +61,18 @@ constexpr Uint32 LINE_BYTES = 4 * LINE_WORDS;
 constexpr Uint32 HEADER_MAGIC = 0x4e464631;  // "NFF1"
 constexpr Uint32 SLOT_MAGIC = 0x4e46534c;    // "NFSL"
 constexpr Uint32 STATE_MAGIC = 0x4e465354;   // "NFST"
+constexpr Uint32 PATH_MAGIC = 0x4e465044;    // "NFPD"
 constexpr Uint32 FORMAT_VERSION = 1;
+/**
+ * The REDO paths of GlobalData::theRedoPmemPath that can hold REDO log
+ * files: record k for REDO path k of FileSystemPathRedoLog (0-7), the
+ * last for FileSystemPath (REDO path 15)
+ */
+constexpr Uint32 PATH_RECORDS = 9;
 constexpr Uint32 FILE_BYTES =
-    ((LINE_BYTES * (1 + 2 * ABS_MAX_NDB_NODES) + 4095) / 4096) * 4096;
+    ((LINE_BYTES * (1 + 2 * ABS_MAX_NDB_NODES + 2 * PATH_RECORDS) + 4095) /
+     4096) *
+    4096;
 constexpr const char *FILE_NAME = "nodefail.dat";
 constexpr Uint32 STATE_NODE_ID = 0;
 constexpr Uint32 NO_GROUP = ~Uint32(0);
@@ -76,12 +88,17 @@ constexpr Uint32 S_NODE_ID = 3;
 constexpr Uint32 S_GCI_HI = 4;
 constexpr Uint32 S_FAIL_NO = 5;
 constexpr Uint32 S_INDEX = 6;  // the slot's own place, 0 or 1
-constexpr Uint32 T_DSC = 7;    // start state: 64 bits, words 7 and 8
 constexpr Uint32 T_FLAGS = 9;  // start state: TF_*
+/* Path slots, with S_MAGIC, S_SEQ and S_INDEX */
+constexpr Uint32 P_RECORD = 3;  // k of PATH_RECORDS
+constexpr Uint32 P_ID = 4;      // 64 bits, words 4 and 5
+constexpr Uint32 P_DSC = 7;     // 64 bits, words 7 and 8
 constexpr Uint32 CHECKSUM = LINE_WORDS - 1;
-/* The dirty-shutdown count in T_DSC is that of the REDO paths */
-constexpr Uint32 TF_DSC_VALID = 1;
-/* An unsafe shutdown of the REDO paths, and no start completed since */
+/**
+ * An unsafe shutdown of the REDO paths, and no start completed since.
+ * (1 is not used; it flagged a count summed over the REDO paths, kept in
+ * words 7 and 8 of the start state, before the path slots.)
+ */
 constexpr Uint32 TF_UNSAFE = 2;
 
 /* A failure of a node as the file records it */
@@ -94,8 +111,14 @@ struct Record {
 
 /* X6.7: the start state, in the slots of node id 0 */
 struct StartState {
-  Uint64 dsc;
   Uint32 flags;
+  Uint64 seq;
+};
+
+/* X6.7: the dirty-shutdown count of a REDO path, in its path slots */
+struct PathCount {
+  Uint64 id;   // GlobalData::RedoPmemPathInfo::id; 0: no path or no count
+  Uint64 dsc;
   Uint64 seq;
 };
 
@@ -105,6 +128,10 @@ inline Uint32 checksum(const Uint32 *line) {
 
 inline Uint32 slotOffset(Uint32 nodeId, Uint32 index) {
   return LINE_BYTES * (1 + 2 * nodeId + index);
+}
+
+inline Uint32 pathSlotOffset(Uint32 k, Uint32 index) {
+  return LINE_BYTES * (1 + 2 * ABS_MAX_NDB_NODES + 2 * k + index);
 }
 
 inline void buildHeader(Uint32 *line, Uint32 ownNodeId) {
@@ -153,8 +180,6 @@ inline void buildState(Uint32 *line, Uint32 index, const StartState &s) {
   line[S_SEQ + 1] = Uint32(s.seq >> 32);
   line[S_NODE_ID] = STATE_NODE_ID;
   line[S_INDEX] = index;
-  line[T_DSC] = Uint32(s.dsc);
-  line[T_DSC + 1] = Uint32(s.dsc >> 32);
   line[T_FLAGS] = s.flags;
   line[CHECKSUM] = checksum(line);
 }
@@ -164,8 +189,34 @@ inline bool stateValid(const Uint32 *line, Uint32 index, StartState *out) {
       line[S_INDEX] != index || line[CHECKSUM] != checksum(line)) {
     return false;
   }
-  out->dsc = Uint64(line[T_DSC]) | (Uint64(line[T_DSC + 1]) << 32);
   out->flags = line[T_FLAGS];
+  out->seq = Uint64(line[S_SEQ]) | (Uint64(line[S_SEQ + 1]) << 32);
+  return out->seq != 0;
+}
+
+inline void buildPath(Uint32 *line, Uint32 k, Uint32 index,
+                      const PathCount &p) {
+  for (Uint32 i = 0; i < LINE_WORDS; i++) line[i] = 0;
+  line[S_MAGIC] = PATH_MAGIC;
+  line[S_SEQ] = Uint32(p.seq);
+  line[S_SEQ + 1] = Uint32(p.seq >> 32);
+  line[P_RECORD] = k;
+  line[P_ID] = Uint32(p.id);
+  line[P_ID + 1] = Uint32(p.id >> 32);
+  line[S_INDEX] = index;
+  line[P_DSC] = Uint32(p.dsc);
+  line[P_DSC + 1] = Uint32(p.dsc >> 32);
+  line[CHECKSUM] = checksum(line);
+}
+
+inline bool pathValid(const Uint32 *line, Uint32 k, Uint32 index,
+                      PathCount *out) {
+  if (line[S_MAGIC] != PATH_MAGIC || line[P_RECORD] != k ||
+      line[S_INDEX] != index || line[CHECKSUM] != checksum(line)) {
+    return false;
+  }
+  out->id = Uint64(line[P_ID]) | (Uint64(line[P_ID + 1]) << 32);
+  out->dsc = Uint64(line[P_DSC]) | (Uint64(line[P_DSC + 1]) << 32);
   out->seq = Uint64(line[S_SEQ]) | (Uint64(line[S_SEQ + 1]) << 32);
   return out->seq != 0;
 }
@@ -213,20 +264,52 @@ inline bool latestState(const Uint8 *base, StartState *out, Uint32 *slot) {
   return true;
 }
 
+/* As latest(), path record k */
+inline bool latestPath(const Uint8 *base, Uint32 k, PathCount *out,
+                       Uint32 *slot) {
+  PathCount p[2];
+  bool valid[2];
+  for (Uint32 i = 0; i < 2; i++) {
+    valid[i] = pathValid(
+        reinterpret_cast<const Uint32 *>(base + pathSlotOffset(k, i)), k, i,
+        &p[i]);
+  }
+  if (!valid[0] && !valid[1]) {
+    *slot = 0;
+    return false;
+  }
+  const Uint32 best = (!valid[1] || (valid[0] && p[0].seq > p[1].seq)) ? 0 : 1;
+  *out = p[best];
+  *slot = 1 - best;
+  return true;
+}
+
 /**
  * X6.7 (plan §5.4, E17): does this start follow an unsafe shutdown of the
  * persistent memory of the REDO log? Yes if the start state says so, as
- * no start completed after one (TF_UNSAFE), or if the devices now count
- * more dirty shutdowns (dsc, when dscKnown) than the state recorded. The
- * REDO log is then read to its valid end, but writes acknowledged as
- * persistent may be missing, and the node is stale for the durable tail.
+ * no start completed after one (TF_UNSAFE), or if a REDO path now counts
+ * more dirty shutdowns than its path record: now[PATH_RECORDS] has the
+ * count of each path at this start. Each path is compared on its own, so
+ * that a rise on one path is not hidden by a lower count on another, and
+ * a path is found by its id, so that a path list given in another order
+ * compares each directory with itself. A path without a count now, or
+ * without a record (a new path), is not compared. The REDO log is then
+ * read to its valid end, but writes acknowledged as persistent may be
+ * missing, and the node is stale for the durable tail.
  */
-inline bool unsafeShutdown(const Uint8 *base, bool dscKnown, Uint64 dsc) {
+inline bool unsafeShutdown(const Uint8 *base, const PathCount *now) {
   StartState s;
   Uint32 slot;
   if (!latestState(base, &s, &slot)) return false;
   if (s.flags & TF_UNSAFE) return true;
-  return (s.flags & TF_DSC_VALID) != 0 && dscKnown && dsc > s.dsc;
+  for (Uint32 k = 0; k < PATH_RECORDS; k++) {
+    PathCount was;
+    if (!latestPath(base, k, &was, &slot) || was.id == 0) continue;
+    for (Uint32 j = 0; j < PATH_RECORDS; j++) {
+      if (now[j].id == was.id && now[j].dsc > was.dsc) return true;
+    }
+  }
+  return false;
 }
 
 /**

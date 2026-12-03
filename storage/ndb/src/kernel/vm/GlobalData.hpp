@@ -148,31 +148,30 @@ struct GlobalData {
 
   /**
    * RONDB-1150, RedoLogMode=pmem: what the start-time probe of NDBFS found
-   * behind each REDO path, indexed by the REDO path number of FsOpenReq,
-   * REDO_PATH_FS for FileSystemPath. Written in NDBFS's READ_CONFIG_REQ,
-   * before DBLQH reads it for ndbinfo redo_log_pmem. A path not probed
-   * (__RedoLogPmemTestMode=nodax) keeps domain 0 and dirty_shutdown ~0.
+   * behind each REDO path, indexed by the REDO path number of FsOpenReq
+   * (its 4 bits give the 16 entries):
+   *   0-7   the paths of FileSystemPathRedoLog in the order given, at most
+   *         NDB_MAX_REDO_LOG_PATHS: one per NUMA domain, whose LDM threads
+   *         put their log parts there, or a single path for every NUMA
+   *         domain. The number is the place in the list, not the NUMA
+   *         node id: in "1:/mnt/pmem1,0:/mnt/pmem0" path 0 is node 1's.
+   *   8-14  not used
+   *   15    FileSystemPath (FsOpenReq::REDO_PATH_FS), where the REDO log
+   *         goes without FileSystemPathRedoLog. A path of the list that
+   *         is FileSystemPath is probed once, as 15, and gets a copy.
+   * Written in NDBFS's READ_CONFIG_REQ, before DBLQH reads it for the
+   * last-file slots and ndbinfo redo_log_pmem, and QMGR for the
+   * node-failure file. A path not probed (not used, or
+   * __RedoLogPmemTestMode=nodax) keeps domain 0, dirty_shutdown ~0 and
+   * id 0.
    */
   static constexpr Uint32 REDO_PMEM_PATHS = 16;
   struct RedoPmemPathInfo {
     Uint32 domain;          // ndb_pmem_domain, 0: unknown
     Uint64 dirty_shutdown;  // summed over the devices, ~0: unknown
+    Uint64 id;              // XXH3 of the REDO directory, odd; 0: not probed
   };
   RedoPmemPathInfo theRedoPmemPath[REDO_PMEM_PATHS];
-  /**
-   * RONDB-1150, X6.7: the dirty-shutdown counts of the REDO paths summed
-   * into *sum; false if no path reports one
-   */
-  bool redoPmemDirtyShutdown(Uint64 *sum) const {
-    bool known = false;
-    *sum = 0;
-    for (const RedoPmemPathInfo &path : theRedoPmemPath) {
-      if (path.dirty_shutdown == ~Uint64(0)) continue;
-      *sum += path.dirty_shutdown;
-      known = true;
-    }
-    return known;
-  }
   /**
    * RONDB-1150, X6.1, RedoLogMode=pmem: the directory of REDO path 0 and
    * how NDBFS maps files there, for the node-failure file of QMGR and
@@ -292,6 +291,7 @@ struct GlobalData {
     for (RedoPmemPathInfo &path : theRedoPmemPath) {
       path.domain = 0;
       path.dirty_shutdown = ~Uint64(0);
+      path.id = 0;
     }
     theNodeFailFileDir = nullptr;
     theNodeFailMapFlags = 0;

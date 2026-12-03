@@ -1461,11 +1461,20 @@ X6.5-X6.9 written, to be built and tested.
   its head, and it copies the rows of the tail. The replica check of the
   ledger runs after its node restart.
 - X6.7: the start state in the slots of node id 0 of the node-failure
-  file (`NodeFailFile::StartState`): the dirty-shutdown count of the REDO
-  paths (`GlobalData::redoPmemDirtyShutdown()`, from NDBFS's probe at
-  every start) and `TF_UNSAFE`. QMGR finds before the election whether
-  this start follows an unsafe shutdown (`readNodeFailFile()`: a higher
-  count than recorded, `TF_UNSAFE` still set, or error insert 992), sets
+  file (`NodeFailFile::StartState`, `TF_UNSAFE`), and after the slots of
+  the node ids a path record for each REDO path (`NodeFailFile::PathCount`,
+  nine: paths 0-7 of `FileSystemPathRedoLog` and FileSystemPath) with its
+  dirty-shutdown count at the last start, from NDBFS's probe at every
+  start (`GlobalData::theRedoPmemPath`), and the XXH3 of its directory as
+  id. QMGR finds before the election whether this start follows an
+  unsafe shutdown (`readNodeFailFile()`: a path whose count is higher
+  than its record, found by id, `TF_UNSAFE` still set, or error insert
+  992). Each path is compared on its own, so a rise on one path is not
+  hidden by a lower count on another and a path added to the list is not
+  taken as one, and the id keeps a reordered path list comparing each
+  directory with itself (it replaced a count summed over the paths, which
+  did neither). The counts are written after `TF_UNSAFE`, so a
+  crash between cannot record the rise without the flag. QMGR sets
   `GlobalData::theNodeFailUnsafeShutdown`, and runs for president as a
   node not restorable on its own; it writes the state with `TF_UNSAFE` in
   start phase 3 and clears it at STTOR 101, so a crash before the start

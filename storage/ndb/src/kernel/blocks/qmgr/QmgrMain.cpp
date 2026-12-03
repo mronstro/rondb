@@ -84,6 +84,8 @@
 #include <EventLogger.hpp>
 #include "../dbdih/Dbdih.hpp"
 #include "NodeFailFile.hpp"
+#include <signaldata/FsOpenReq.hpp>
+#include <util/RedoLogPaths.hpp>
 #include <portlib/NdbDir.hpp>
 #include <portlib/ndb_pmem.h>
 #include <algorithm>
@@ -911,6 +913,27 @@ void Qmgr::execDIH_RESTARTCONF(Signal *signal) {
   sendReadLocalSysfile(signal);
 }
 
+static_assert(NodeFailFile::PATH_RECORDS == NDB_MAX_REDO_LOG_PATHS + 1);
+
+/**
+ * RONDB-1150, X6.7: the dirty-shutdown count of each REDO path at this
+ * start, as NDBFS's probe found it (GlobalData::theRedoPmemPath), into
+ * now[PATH_RECORDS]: record k for REDO path k, the last for FileSystemPath.
+ * Id 0 where the path is not used or reports no count.
+ */
+static void redoPathCounts(NodeFailFile::PathCount *now) {
+  for (Uint32 k = 0; k < NodeFailFile::PATH_RECORDS; k++) {
+    const Uint32 pathNo =
+        k < NDB_MAX_REDO_LOG_PATHS ? k : FsOpenReq::REDO_PATH_FS;
+    const GlobalData::RedoPmemPathInfo &path =
+        globalData.theRedoPmemPath[pathNo];
+    const bool known = path.dirty_shutdown != ~Uint64(0);
+    now[k].id = known ? path.id : 0;
+    now[k].dsc = known ? path.dirty_shutdown : 0;
+    now[k].seq = 0;
+  }
+}
+
 /**
  * RONDB-1150, before the election, DIH having read the sysfile, whose g
  * says whether this node's log was written with durable commits (X7):
@@ -937,13 +960,13 @@ void Qmgr::readNodeFailFile() {
   globalData.theNodeFailUnsafeShutdown = false;
   if (!dih->durableCommitsOn()) return;
   std::unique_ptr<Uint8[]> file;
-  Uint64 dsc = 0;
-  const bool known = globalData.redoPmemDirtyShutdown(&dsc);
+  NodeFailFile::PathCount now[NodeFailFile::PATH_RECORDS];
+  redoPathCounts(now);
   globalData.theNodeFailUnsafeShutdown =
       ERROR_INSERTED(992) ||
       (NodeFailFile::readFile(globalData.theNodeFailFileDir, getOwnNodeId(),
                               &file) &&
-       NodeFailFile::unsafeShutdown(file.get(), known, dsc));
+       NodeFailFile::unsafeShutdown(file.get(), now));
   if (globalData.theNodeFailUnsafeShutdown) {
     g_eventLogger->warning(
         "QMGR: the persistent memory of the REDO log reported an unsafe "
@@ -8034,8 +8057,16 @@ int Qmgr::mapNodeFailFile() {
     if (NodeFailFile::latestState(c_nodeFailBase, &s, &slot)) {
       c_nodeFailSeq = std::max(c_nodeFailSeq, s.seq);
     }
+    for (Uint32 k = 0; k < NodeFailFile::PATH_RECORDS; k++) {
+      NodeFailFile::PathCount p;
+      if (NodeFailFile::latestPath(c_nodeFailBase, k, &p, &slot)) {
+        c_nodeFailSeq = std::max(c_nodeFailSeq, p.seq);
+      }
+    }
   } else {
     ndb_pmem_zero(c_nodeFailBase, NodeFailFile::FILE_BYTES);
+    /* No valid header before the old lines are zero */
+    ndb_pmem_drain();
     NodeFailFile::buildHeader(line, getOwnNodeId());
     ndb_pmem_copy_nt(c_nodeFailBase, line, NodeFailFile::LINE_BYTES);
     ndb_pmem_drain();
@@ -8053,22 +8084,22 @@ int Qmgr::mapNodeFailFile() {
 }
 
 /**
- * RONDB-1150, X6.7: the start state in the next slot of node id 0: the
- * dirty-shutdown count of the REDO paths now, and whether an unsafe
- * shutdown is not yet followed by a completed start (TF_UNSAFE), set from
- * start phase 3 and cleared when the start completes (STTOR 101). A crash
- * in between keeps it, so that the node stays stale for the durable tail.
+ * RONDB-1150, X6.7: the start state in the next slot of node id 0,
+ * whether an unsafe shutdown is not yet followed by a completed start
+ * (TF_UNSAFE), set from start phase 3 and cleared when the start
+ * completes (STTOR 101); then the dirty-shutdown count of each REDO path
+ * now in the next slot of its path record. A crash in between keeps
+ * TF_UNSAFE, so that the node stays stale for the durable tail. The
+ * counts are written after TF_UNSAFE: a crash before it is persistent
+ * must leave the counts that showed the unsafe shutdown unrecorded. A
+ * path with no count now clears its record.
  */
 void Qmgr::writeStartState(bool unsafe) {
   if (c_nodeFailBase == nullptr) return;
   NodeFailFile::StartState s;
   Uint32 slot;
   NodeFailFile::latestState(c_nodeFailBase, &s, &slot);
-  Uint64 dsc = 0;
-  const bool known = globalData.redoPmemDirtyShutdown(&dsc);
-  s.dsc = dsc;
-  s.flags = (known ? NodeFailFile::TF_DSC_VALID : 0) |
-            (unsafe ? NodeFailFile::TF_UNSAFE : 0);
+  s.flags = unsafe ? NodeFailFile::TF_UNSAFE : 0;
   s.seq = ++c_nodeFailSeq;
   Uint32 line[NodeFailFile::LINE_WORDS];
   NodeFailFile::buildState(line, slot, s);
@@ -8076,6 +8107,17 @@ void Qmgr::writeStartState(bool unsafe) {
       c_nodeFailBase +
           NodeFailFile::slotOffset(NodeFailFile::STATE_NODE_ID, slot),
       line, NodeFailFile::LINE_BYTES);
+  ndb_pmem_drain();
+  NodeFailFile::PathCount now[NodeFailFile::PATH_RECORDS];
+  redoPathCounts(now);
+  for (Uint32 k = 0; k < NodeFailFile::PATH_RECORDS; k++) {
+    NodeFailFile::PathCount was;
+    NodeFailFile::latestPath(c_nodeFailBase, k, &was, &slot);
+    now[k].seq = ++c_nodeFailSeq;
+    NodeFailFile::buildPath(line, k, slot, now[k]);
+    ndb_pmem_copy_nt(c_nodeFailBase + NodeFailFile::pathSlotOffset(k, slot),
+                     line, NodeFailFile::LINE_BYTES);
+  }
   ndb_pmem_drain();
 }
 

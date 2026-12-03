@@ -59,6 +59,7 @@
 #include "debugger/DebuggerNames.hpp"
 #include "util/cstrbuf.h"
 #include "util/RedoLogPaths.hpp"
+#include "util/ndb_xxh3.h"
 #include "portlib/ndb_pmem.h"
 #ifndef _WIN32
 #include <fcntl.h>
@@ -554,11 +555,15 @@ void Ndbfs::probe_redo_path_pmem(Uint32 bp, const char *what,
   ::close(fd);
   ::unlink(name.c_str());
 #endif
+  // For DBLQH, ndbinfo redo_log_pmem and QMGR, see GlobalData::theRedoPmemPath
+  const Uint32 path_no = bp == FsOpenReq::BP_FS
+                             ? FsOpenReq::REDO_PATH_FS
+                             : bp - FsOpenReq::BP_REDO_FIRST;
+  /* The real directory names the path in the node-failure file (X6.7) */
+  const BaseString &dir = get_base_path(bp);
+  globalData.theRedoPmemPath[path_no].id =
+      ndb_xxh3_64(dir.c_str(), dir.length()) | 1;
   if (probe.region_err == 0) {
-    // For ndbinfo redo_log_pmem, see GlobalData::theRedoPmemPath
-    const Uint32 path_no = bp == FsOpenReq::BP_FS
-                               ? FsOpenReq::REDO_PATH_FS
-                               : bp - FsOpenReq::BP_REDO_FIRST;
     globalData.theRedoPmemPath[path_no].domain = probe.region.domain;
     globalData.theRedoPmemPath[path_no].dirty_shutdown =
         probe.region.dirty_shutdown;
