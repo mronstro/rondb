@@ -93,6 +93,14 @@ cmd: testRestartGci
 args: -n GciLedgerDurableNodeFailure -l 2 T1
 max-time: 3600
 
+# X6.7: a node-failure file that lost its start state and kept its path
+# records (995) is taken as an unsafe shutdown: the node is stale and
+# joins by a node restart. That the node found it shows only in its log,
+# which the MTR test ndb_redo_pmem_durable_state_lost reads.
+cmd: testRestartGci
+args: -n GciLedgerDurableStartStateLost -l 2 T1
+max-time: 1800
+
 cmd: testRestartGci
 args: -n GciLedgerDurableNoNodeFailRecord T1
 max-time: 900

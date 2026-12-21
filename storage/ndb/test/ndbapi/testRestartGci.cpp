@@ -1516,20 +1516,26 @@ int ledgerNodeFailureInTail(NDBT_Context *ctx, NDBT_Step *step,
 
 /**
  * RONDB-1150, X6.8 (X6.7): every data node stops together, and node x
- * reports an unsafe shutdown of its persistent memory at its start (error
- * insert 992, set in NOSTART). x is stale: it runs for president as one
- * not restorable on its own, and joins by a node restart after the
- * system restart; every acknowledged transaction stays.
+ * finds an unsafe shutdown of its persistent memory at its start, by an
+ * error insert set in NOSTART: 992 reports one; 995 zeroes the start
+ * state of x's node-failure file and leaves its path records, which no
+ * crash does, so that the file itself gives the verdict. x is stale: it
+ * runs for president as one not restorable on its own, and joins by a
+ * node restart after the system restart; every acknowledged transaction
+ * stays.
  */
-int ledgerUnsafeShutdown(NDBT_Context *ctx, NDBT_Step *step) {
+int ledgerUnsafeShutdown(NDBT_Context *ctx, NDBT_Step *step, Uint32 code) {
   NdbRestarter restarter;
   const std::vector<int> nodes = ledgerDataNodes(restarter);
   const int x = restarter.getNode(NdbRestarter::NS_RANDOM);
-  ndbout_c("Ledger: every data node stops together; node %d reports an "
-           "unsafe shutdown (error insert 992)",
-           x);
+  ndbout_c("Ledger: every data node stops together; node %d %s (error "
+           "insert %u)",
+           x,
+           code == 995 ? "finds its node-failure file without a start state"
+                       : "reports an unsafe shutdown",
+           code);
   if (!ledgerStopRestTogether(restarter, nodes, 0) || !ledgerPause(ctx) ||
-      !ledgerArm(restarter, std::vector<int>(1, x), 992, 0) ||
+      !ledgerArm(restarter, std::vector<int>(1, x), code, 0) ||
       restarter.startAll() != 0) {
     return NDBT_FAILED;
   }
@@ -2447,7 +2453,34 @@ int runLedgerDurableNodeFailure(NDBT_Context *ctx, NDBT_Step *step) {
                  : NDBT_FAILED;
     if (result != NDBT_OK) break;
     ndbout_c("Ledger loop %d: an unsafe shutdown (992)", l);
-    result = ledgerSleep(ctx, seconds) ? ledgerUnsafeShutdown(ctx, step)
+    result = ledgerSleep(ctx, seconds) ? ledgerUnsafeShutdown(ctx, step, 992)
+                                       : NDBT_FAILED;
+  }
+  if (result != NDBT_OK) {
+    NdbRestarter restarter;
+    ledgerDisarm(restarter);
+  }
+  ctx->stopTest();
+  return result;
+}
+
+/**
+ * RONDB-1150, X6.8 (X6.7): each loop the node-failure file of a node
+ * loses its start state and keeps its path records (error insert 995).
+ * The node takes that as an unsafe shutdown of its persistent memory
+ * (NodeFailFile::startStateLost()), is stale and joins by a node restart;
+ * every acknowledged transaction stays, with identical replicas. That
+ * the node found it shows only in its log, which the MTR test
+ * ndb_redo_pmem_durable_state_lost reads.
+ */
+int runLedgerDurableStartStateLost(NDBT_Context *ctx, NDBT_Step *step) {
+  const Uint32 seconds = ctx->getProperty("LedgerSeconds", Uint32(5));
+  int result = NDBT_OK;
+  for (int l = 0; l < ctx->getNumLoops() && result == NDBT_OK; l++) {
+    ndbout_c("Ledger loop %d: a node-failure file without a start state "
+             "(995)",
+             l);
+    result = ledgerSleep(ctx, seconds) ? ledgerUnsafeShutdown(ctx, step, 995)
                                        : NDBT_FAILED;
   }
   if (result != NDBT_OK) {
@@ -3170,6 +3203,20 @@ TESTCASE("GciLedgerDurableNodeFailure",
   INITIALIZER(runLedgerInit);
   STEPS(runLedgerWriter, LEDGER_WRITERS);
   STEP(runLedgerDurableNodeFailure);
+  FINALIZER(runDropTable);
+}
+TESTCASE("GciLedgerDurableStartStateLost",
+         "RONDB-1150 (X6.7), PMEM mode with DurableCommits: a node-failure "
+         "file that lost its start state and kept its path records (error "
+         "insert 995) is taken as an unsafe shutdown; the stale node joins "
+         "by a node restart and every acknowledged transaction stays") {
+  TC_PROPERTY("LedgerSeconds", Uint32(3));
+  TC_PROPERTY("LedgerDurable", Uint32(1));
+  INITIALIZER(runLedgerNeedsPmem);
+  INITIALIZER(runCreateTable);
+  INITIALIZER(runLedgerInit);
+  STEPS(runLedgerWriter, LEDGER_WRITERS);
+  STEP(runLedgerDurableStartStateLost);
   FINALIZER(runDropTable);
 }
 TESTCASE("GciLedgerDurableNoNodeFailRecord",

@@ -1481,7 +1481,9 @@ X6.5-X6.9 written, to be built and tested.
   start (`GlobalData::theRedoPmemPath`), and the XXH3 of its directory as
   id. QMGR finds before the election whether this start follows an
   unsafe shutdown (`readNodeFailFile()`: a path whose count is higher
-  than its record, found by id, `TF_UNSAFE` still set, or error insert
+  than its record, found by id, `TF_UNSAFE` still set, a path record
+  without a start state (`startStateLost()`: the state is persistent
+  before any path record is written, so it was lost), or error insert
   992). Each path is compared on its own, so a rise on one path is not
   hidden by a lower count on another and a path added to the list is not
   taken as one, and the id keeps a reordered path list comparing each
@@ -1505,6 +1507,14 @@ X6.5-X6.9 written, to be built and tested.
     acknowledged transaction stays, with identical replicas.
   - `GciLedgerDurableNoNodeFailRecord` (same MTR test): D3 with 991; the
     check must fail.
+  - `GciLedgerDurableStartStateLost` (`ndb_redo_pmem_durable_state_lost`):
+    every node stops together, and error insert 995, set in NOSTART,
+    zeroes the start state in the node-failure file of one node before
+    QMGR reads it. The path records are left, so the node takes its start
+    as one after an unsafe shutdown (`startStateLost()`), is stale and
+    joins by a node restart. The MTR test reads the node's log for the
+    line of the insert, the line of the verdict and the line of the
+    completed start.
   - `GciLedgerDurablePartialSR` (`ndb_redo_pmem_durable_partial`, 4 data
     nodes, big test): a system restart without one node after
     StartPartialTimeout (D5), and D4, where the restart must still wait 10

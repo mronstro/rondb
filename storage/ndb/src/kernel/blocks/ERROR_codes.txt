@@ -533,6 +533,10 @@ GCP Stop so that isolation is required to remove a node.
      rounds, the second as after a PREP_FAILREF with the same nodes, then
      loses the arbitration of it, retracts the records of both rounds and
      restarts (CRASH_INSERTION in stateArbitCrash)
+995: RONDB-1150, X6.7: at the start zero both slots of the start state in
+     the node-failure file before it is read, as a device that lost a
+     line that was persistent; the path records are left, so the start
+     is taken as one after an unsafe shutdown (set in NOSTART)
 
 7260: RONDB-1150, X7: the master stops after it sent GCP_PREPARE of the
       first GCI of an online activation of durable commits, g: it holds

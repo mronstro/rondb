@@ -918,19 +918,19 @@ static_assert(NodeFailFile::PATH_RECORDS == NDB_MAX_REDO_LOG_PATHS + 1);
 /**
  * RONDB-1150, X6.7: the dirty-shutdown count of each REDO path at this
  * start, as NDBFS's probe found it (GlobalData::theRedoPmemPath), into
- * now[PATH_RECORDS]: record k for REDO path k, the last for FileSystemPath.
+ * counts[PATH_RECORDS]: record k for REDO path k, the last for FileSystemPath.
  * Id 0 where the path is not used or reports no count.
  */
-static void redoPathCounts(NodeFailFile::PathCount *now) {
+static void redoPathCounts(NodeFailFile::PathCount *counts) {
   for (Uint32 k = 0; k < NodeFailFile::PATH_RECORDS; k++) {
     const Uint32 pathNo =
         k < NDB_MAX_REDO_LOG_PATHS ? k : FsOpenReq::REDO_PATH_FS;
     const GlobalData::RedoPmemPathInfo &path =
         globalData.theRedoPmemPath[pathNo];
     const bool known = path.dirty_shutdown != ~Uint64(0);
-    now[k].id = known ? path.id : 0;
-    now[k].dsc = known ? path.dirty_shutdown : 0;
-    now[k].seq = 0;
+    counts[k].id = known ? path.id : 0;
+    counts[k].dsc = known ? path.dirty_shutdown : 0;
+    counts[k].seq = 0;
   }
 }
 
@@ -942,7 +942,9 @@ static void redoPathCounts(NodeFailFile::PathCount *now) {
  *   X6.7  whether this start follows an unsafe shutdown of the persistent
  *         memory of the REDO log (E17), or error insert 992 says so; such
  *         a node is stale, runs for president as one not restorable on
- *         its own, and NDBCNTR tells the master with CNTR_START_REQ
+ *         its own, and NDBCNTR tells the master with CNTR_START_REQ.
+ *         Error insert 995 zeroes the start state of the file first, so
+ *         that the file itself gives the verdict (startStateLost())
  */
 void Qmgr::readNodeFailFile() {
   const Dbdih *dih = (const Dbdih *)globalData.getBlock(DBDIH, instance());
@@ -959,19 +961,42 @@ void Qmgr::readNodeFailFile() {
   }
   globalData.theNodeFailUnsafeShutdown = false;
   if (!dih->durableCommitsOn()) return;
+  if (ERROR_INSERTED(995)) {
+    /* As a device that lost the start state: found below, in the file */
+    jam();
+    const int err =
+        NodeFailFile::zeroStartState(globalData.theNodeFailFileDir);
+    if (err == 0) {
+      g_eventLogger->info(
+          "QMGR: error insert 995, the start state of the node-failure file "
+          "zeroed");
+    } else {
+      g_eventLogger->warning(
+          "QMGR: error insert 995, the start state of the node-failure file "
+          "not zeroed: %s",
+          strerror(err));
+    }
+  }
   std::unique_ptr<Uint8[]> file;
-  NodeFailFile::PathCount now[NodeFailFile::PATH_RECORDS];
-  redoPathCounts(now);
+  NodeFailFile::PathCount pathCounts[NodeFailFile::PATH_RECORDS];
+  redoPathCounts(pathCounts);
   globalData.theNodeFailUnsafeShutdown =
       ERROR_INSERTED(992) ||
       (NodeFailFile::readFile(globalData.theNodeFailFileDir, getOwnNodeId(),
                               &file) &&
-       NodeFailFile::unsafeShutdown(file.get(), now));
+       NodeFailFile::unsafeShutdown(file.get(), pathCounts));
   if (globalData.theNodeFailUnsafeShutdown) {
+    /* With error insert 992 the file was not read */
+    const bool lost =
+        !ERROR_INSERTED(992) && NodeFailFile::startStateLost(file.get());
     g_eventLogger->warning(
-        "QMGR: the persistent memory of the REDO log reported an unsafe "
-        "shutdown%s; with durable commits this node is stale in a system "
+        "QMGR: %s%s; with durable commits this node is stale in a system "
         "restart and joins by a node restart",
+        lost ? "the node-failure file has lost its start state, which is "
+               "taken as an unsafe shutdown of the persistent memory of the "
+               "REDO log"
+             : "the persistent memory of the REDO log reported an unsafe "
+               "shutdown",
         ERROR_INSERTED(992) ? " (error insert 992)" : "");
   }
 }
@@ -8108,13 +8133,13 @@ void Qmgr::writeStartState(bool unsafe) {
           NodeFailFile::slotOffset(NodeFailFile::STATE_NODE_ID, slot),
       line, NodeFailFile::LINE_BYTES);
   ndb_pmem_drain();
-  NodeFailFile::PathCount now[NodeFailFile::PATH_RECORDS];
-  redoPathCounts(now);
+  NodeFailFile::PathCount pathCounts[NodeFailFile::PATH_RECORDS];
+  redoPathCounts(pathCounts);
   for (Uint32 k = 0; k < NodeFailFile::PATH_RECORDS; k++) {
     NodeFailFile::PathCount was;
     NodeFailFile::latestPath(c_nodeFailBase, k, &was, &slot);
-    now[k].seq = ++c_nodeFailSeq;
-    NodeFailFile::buildPath(line, k, slot, now[k]);
+    pathCounts[k].seq = ++c_nodeFailSeq;
+    NodeFailFile::buildPath(line, k, slot, pathCounts[k]);
     ndb_pmem_copy_nt(c_nodeFailBase + NodeFailFile::pathSlotOffset(k, slot),
                      line, NodeFailFile::LINE_BYTES);
   }

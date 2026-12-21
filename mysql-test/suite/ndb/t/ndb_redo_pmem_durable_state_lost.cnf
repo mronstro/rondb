@@ -1,0 +1,12 @@
+!include ../my.cnf
+
+# RONDB-1150 X6.7: as ndb_redo_pmem_durable_node_failure.cnf, for a
+# node-failure file that lost its start state.
+[cluster_config.1]
+RedoLogMode=pmem
+__RedoLogPmemTestMode=nodax
+DurableCommits=1
+NoOfFragmentLogFiles=5
+FragmentLogFileSize=4M
+TimeBetweenLocalCheckpoints=6
+TimeBetweenGlobalCheckpoints=500

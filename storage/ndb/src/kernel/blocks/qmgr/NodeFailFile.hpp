@@ -285,28 +285,50 @@ inline bool latestPath(const Uint8 *base, Uint32 k, PathCount *out,
 }
 
 /**
+ * X6.7: a file with a path record but no start state. No crash leaves
+ * that: the start state is persistent before any path record is written
+ * (Qmgr::writeStartState()), and its two slots are written alternately,
+ * so that a torn write leaves the state before it. A line that was
+ * persistent is lost.
+ */
+inline bool startStateLost(const Uint8 *base) {
+  StartState s;
+  Uint32 slot;
+  if (latestState(base, &s, &slot)) return false;
+  for (Uint32 k = 0; k < PATH_RECORDS; k++) {
+    PathCount p;
+    if (latestPath(base, k, &p, &slot)) return true;
+  }
+  return false;
+}
+
+/**
  * X6.7 (plan §5.4, E17): does this start follow an unsafe shutdown of the
  * persistent memory of the REDO log? Yes if the start state says so, as
  * no start completed after one (TF_UNSAFE), or if a REDO path now counts
- * more dirty shutdowns than its path record: now[PATH_RECORDS] has the
+ * more dirty shutdowns than its path record: counts[PATH_RECORDS] has the
  * count of each path at this start. Each path is compared on its own, so
  * that a rise on one path is not hidden by a lower count on another, and
  * a path is found by its id, so that a path list given in another order
  * compares each directory with itself. A path without a count now, or
- * without a record (a new path), is not compared. The REDO log is then
- * read to its valid end, but writes acknowledged as persistent may be
- * missing, and the node is stale for the durable tail.
+ * without a record (a new path), is not compared. A file without a start
+ * state has no path record either when its first start did not get to
+ * write the state, and there is nothing to compare with; one that has a
+ * path record lost the state (startStateLost()), which is taken as an
+ * unsafe shutdown too. The REDO log is then read to its valid end, but
+ * writes acknowledged as persistent may be missing, and the node is stale
+ * for the durable tail.
  */
-inline bool unsafeShutdown(const Uint8 *base, const PathCount *now) {
+inline bool unsafeShutdown(const Uint8 *base, const PathCount *counts) {
   StartState s;
   Uint32 slot;
-  if (!latestState(base, &s, &slot)) return false;
+  if (!latestState(base, &s, &slot)) return startStateLost(base);
   if (s.flags & TF_UNSAFE) return true;
   for (Uint32 k = 0; k < PATH_RECORDS; k++) {
     PathCount was;
     if (!latestPath(base, k, &was, &slot) || was.id == 0) continue;
     for (Uint32 j = 0; j < PATH_RECORDS; j++) {
-      if (now[j].id == was.id && now[j].dsc > was.dsc) return true;
+      if (counts[j].id == was.id && counts[j].dsc > was.dsc) return true;
     }
   }
   return false;
@@ -328,6 +350,28 @@ inline bool readFile(const char *dir, Uint32 ownNodeId,
   ::close(fd);
   return n == ssize_t(FILE_BYTES) &&
          headerValid(reinterpret_cast<const Uint32 *>(file->get()), ownNodeId);
+}
+
+/**
+ * Error insert 995: both slots of the start state zeroed in the file in
+ * dir, before QMGR reads or maps it, as on a device that lost a start
+ * state that was persistent (startStateLost()). 0 or an errno.
+ */
+inline int zeroStartState(const char *dir) {
+  if (dir == nullptr) return ENOENT;
+  char path[1024];
+  snprintf(path, sizeof(path), "%s%s", dir, FILE_NAME);
+  const int fd = ::open(path, O_WRONLY);
+  if (fd < 0) return errno;
+  const Uint8 zero[LINE_BYTES] = {};
+  int err = 0;
+  for (Uint32 i = 0; i < 2 && err == 0; i++) {
+    const ssize_t n =
+        ::pwrite(fd, zero, LINE_BYTES, slotOffset(STATE_NODE_ID, i));
+    if (n != ssize_t(LINE_BYTES)) err = n < 0 ? errno : EIO;
+  }
+  ::close(fd);
+  return err;
 }
 
 /**

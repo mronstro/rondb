@@ -1,0 +1,125 @@
+--source include/have_ndb.inc
+--source have_ndb_error_insert.inc
+
+# RONDB-1150 X6.7: a node-failure file that has lost its start state. The
+# start state is persistent before any path record is written, and its
+# two slots are written in turn, so no crash leaves a file with a path
+# record and no start state: a line that was persistent is lost, and the
+# node takes its start as one after an unsafe shutdown of the persistent
+# memory of the REDO log (NodeFailFile::startStateLost()). Error insert
+# 995, set in NOSTART, zeroes both slots of the start state in the file
+# of one node before QMGR reads it. The ledger of testRestartGci runs the
+# system restart: the node is stale, stays out of it and joins by a node
+# restart, and every acknowledged transaction stays, with identical
+# replicas. The node's log then shows that the insert zeroed the state,
+# that the node found it lost in its file, and that the start after it
+# completed, which writes the state again.
+
+# NDBT creates TEST_DB.T1 directly through the NDB API. Keep both
+# mysqlds stopped so metadata discovery cannot import the API table;
+# on a case-insensitive file system it retries CREATE DATABASE TEST_DB
+# after each system restart and fails.
+--connect(s2,127.0.0.1,root,,test,$MASTER_MYPORT1,)
+--connection default
+--echo # Shutting down mysqld 1
+--let $mysqld_name=mysqld.1.1
+--source include/shutdown_mysqld.inc
+--let $expect_mysqld1_file_name= $_expect_file_name
+
+--connection s2
+--echo # Shutting down mysqld 2
+--let $mysqld_name=mysqld.2.1
+--source include/shutdown_mysqld.inc
+--let $expect_mysqld2_file_name= $_expect_file_name
+
+# The three lines in the ndbd.log of the data nodes, which keep their
+# earlier starts: count them now, then look for more of each. The test
+# program picks the node.
+--perl
+  use strict;
+  my $vardir = $ENV{MYSQLTEST_VARDIR};
+  my $file = "$vardir/tmp/redo_pmem_durable_state_lost.txt";
+  my @lines = (
+    'QMGR: error insert 995, the start state of the node-failure file ' .
+      'zeroed',
+    'QMGR: the node-failure file has lost its start state',
+    'QMGR: the start after the unsafe shutdown of the persistent memory ' .
+      'completed');
+  my @count = (0, 0, 0);
+  foreach my $log (glob("$vardir/mysql_cluster.1/ndbd.*/ndbd.log")) {
+    open(my $in, '<', $log) or die "Cannot open $log: $!\n";
+    while (my $text = <$in>) {
+      for my $i (0 .. $#lines) {
+        $count[$i]++ if index($text, $lines[$i]) >= 0;
+      }
+    }
+    close($in);
+  }
+  open(my $fh, '>', $file) or die "Cannot open $file: $!\n";
+  print $fh "@count\n";
+  close($fh);
+EOF
+
+let NDBAPITEST_CLEANUP_QUERY=;
+let NDBAPITEST_NAME=testRestartGci;
+
+--echo == 1 == a node-failure file without a start state: the node is stale in the system restart
+let NDBAPITEST_ARGS=-n GciLedgerDurableStartStateLost -l 1 T1;
+--source suite/ndb/include/run_ndbapitest.inc
+
+--echo == 2 == the node found the start state lost in its file, and its start completed
+--perl
+  use strict;
+  my $vardir = $ENV{MYSQLTEST_VARDIR};
+  my $file = "$vardir/tmp/redo_pmem_durable_state_lost.txt";
+  my @lines = (
+    'QMGR: error insert 995, the start state of the node-failure file ' .
+      'zeroed',
+    'QMGR: the node-failure file has lost its start state',
+    'QMGR: the start after the unsafe shutdown of the persistent memory ' .
+      'completed');
+  my @what = ('error insert 995 zeroed the start state',
+              'the node found its start state lost',
+              'the start after it completed');
+  open(my $in, '<', $file) or die "Cannot open $file: $!\n";
+  my @before = split(' ', <$in>);
+  close($in);
+  # Start phase 101 may write its line after the node reports started
+  my $deadline = time() + 60;
+  my @count;
+  while (1) {
+    @count = (0, 0, 0);
+    foreach my $log (glob("$vardir/mysql_cluster.1/ndbd.*/ndbd.log")) {
+      open(my $fh, '<', $log) or die "Cannot open $log: $!\n";
+      while (my $text = <$fh>) {
+        for my $i (0 .. $#lines) {
+          $count[$i]++ if index($text, $lines[$i]) >= 0;
+        }
+      }
+      close($fh);
+    }
+    my $more = grep { $count[$_] > $before[$_] } (0 .. $#lines);
+    last if $more == @lines || time() >= $deadline;
+    select(undef, undef, undef, 0.2);
+  }
+  for my $i (0 .. $#lines) {
+    print "$what[$i]: ", ($count[$i] > $before[$i] ? "yes" : "no"), "\n";
+  }
+EOF
+
+--connection default
+--echo # Starting mysqld 1
+--let $_expect_file_name= $expect_mysqld1_file_name
+--let $mysqld_name=mysqld.1.1
+--source include/start_mysqld.inc
+
+--connection s2
+--echo # Starting mysqld 2
+--let $_expect_file_name= $expect_mysqld2_file_name
+--let $mysqld_name=mysqld.2.1
+--source include/start_mysqld.inc
+
+--connection default
+--disconnect s2
+
+--remove_file $MYSQLTEST_VARDIR/tmp/redo_pmem_durable_state_lost.txt
