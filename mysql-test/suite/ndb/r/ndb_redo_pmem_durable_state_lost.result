@@ -1,0 +1,14 @@
+# Shutting down mysqld 1
+# Shutting down mysqld 2
+== 1 == a node-failure file without a start state: the node is stale in the system restart
+Running command
+Result of command: 0
+Test program success!
+== 2 == the node found the start state lost in its file, and its start completed
+error insert 995 zeroed the start state: yes
+the node found its start state lost: yes
+the start after it completed: yes
+# Starting mysqld 1
+# restart
+# Starting mysqld 2
+# restart
