@@ -128,6 +128,13 @@ All paths are relative to `storage/ndb/`.
   restart needs every node of some node group as well as a node of every
   node group: the nodes that do not start must not be able to have been
   the last to run (§5.5, X6.9).
+- **Revision 17** (review of 2026-12-22, decided, not built). A system
+  restart that cannot run phase 2 on a durable tail stops before it touches
+  the tail, instead of going on to R_gcp. An explicit start option accepts
+  the lost transactions; it also covers a node group with only stale nodes
+  (D4) and the rule of X6.9. Dirty writes are on their own:
+  `DisallowDirtyWrites` stays off by default and can be set. Details, open
+  points and order of work: `review_2026-12-22/review.md` §8.
 
 ---
 
@@ -620,7 +627,8 @@ group. With the node-failure file, Z and W know that X is stale, so node
 group 0 has no node that can recover, and the SR does not start until Y is
 back. Whether to also offer a forced start, which would restore the whole
 cluster to R_gcp (a consistent cut) and lose the acknowledged commits after
-it, is not decided.
+it, was left open here. Decided in revision 17: yes, with an explicit start
+option.
 
 With a single node group (X and Y only), nothing can reveal that X is
 stale: the only witness, Y, is gone. Until X6.9, X recovered alone and the
@@ -997,7 +1005,7 @@ total, of which step 1 is about 120).
 | D1 | PMEM layout | **Settled:** the whole REDO in PMEM. Defaults: fsdax with `MAP_SYNC`; ADR and eADR both supported |
 | D2 | Who decides in-doubt transactions | **Settled:** no coordinator; the log parts exchange in-doubt sets and COMPLETE hits, and each computes the same verdict (§5.2) |
 | D3 | Detecting a replica that missed commits made after its node failed | **Settled (review 4):** the failure must be recorded. Proposed place: a node-failure file on PMEM, written by QMGR before PREP_FAILCONF (§5.4), rather than the REDO log |
-| D4 | SR where a node group has only stale nodes starting | **Settled (review 5):** recovery needs at least one non-stale node in each node group; stale nodes stay out of the SR and join by node restart afterwards (§5.4, §5.5). Not decided: a forced start to R_gcp |
+| D4 | SR where a node group has only stale nodes starting | **Settled (review 5):** recovery needs at least one non-stale node in each node group; stale nodes stay out of the SR and join by node restart afterwards (§5.4, §5.5). A forced start to R_gcp: decided in revision 17, only with an explicit start option |
 | D5 | Partial SR with the COMPLETE record only on a missing node | **Settled:** opCount fallback, decided from per-node counts per node group (§5.5) |
 | D6 | Ack point | **Settled:** after the last COMPLETED |
 | D7 | COMPLETE records | **Settled:** one per operation (one per transaction and log part works but is complex to implement) |

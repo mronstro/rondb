@@ -1880,6 +1880,9 @@ Parts, each a commit to be built and tested:
    that takes part in it can; otherwise it is the traditional restart to
    the restorable GCI, not one that refuses the node. **Written
    (2026-11-27), to be built and tested.**
+   **To be replaced (decided 2026-12-22):** the restart stops with the
+   tail intact, unless every node was started with an explicit option that
+   accepts lost transactions (`review_2026-12-22/review.md` §8.2, §8.3).
    - The master checks each SR node (`Dbdih::srDurableMissing()`): a
      version with durable commits, and RedoLogMode=pmem in the cluster
      config, which every node of the restart started with. The first
@@ -2412,7 +2415,7 @@ the answers are kept; the last column follows them.
 |---|---|---|
 | Q1 | Should TCKEY_FAILCONF carry the GCI (API change)? | Q-B4, taken: no change |
 | Q2 | Error code for rule-F aborts: reuse 4010 / `ZNODEFAIL_BEFORE_COMMIT`, or a new temporary error "aborted after commit due to node failure"? | Moot: rule F dropped (2026-11-24), error 268 removed |
-| Q3 | A forced start to R for a node group with only stale nodes (D4)? | Q-B5, proposed: no forced start in the first version |
+| Q3 | A forced start to R for a node group with only stale nodes (D4)? | Q-B5, decided 2026-12-22: yes, with an explicit start option (`review_2026-12-22/review.md` §8.3) |
 | Q4 | Dirty writes: `CPF_SELF` COMPLETE, or convert them to normal writes (DI-1)? | Q-B1, answered: `CPF_SELF` (X4 part 5a). Then (2026-11-24): best effort, phase 2 skips them in the tail |
 | Q5 | Read locks in durable transactions: release at COMMIT (proposed) or at COMPLETE (DI-9)? | Q-B2, answered: at COMPLETE (X4 part 6) |
 | Q6 | `SET DurableCommits=0` online: accept as pending until the next cluster restart (proposed) or refuse? | Q-B6, proposed: accepted as pending |

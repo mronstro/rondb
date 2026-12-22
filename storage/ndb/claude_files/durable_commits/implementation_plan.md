@@ -293,7 +293,7 @@ the ones marked * need your decision, see §5):
 | Q-B2 | Read locks (DI-9): released at COMMIT or at COMPLETE? | **Answered (2026-11-21):** at COMPLETE, like write locks |
 | Q-B3 | Error code for a rule-F abort | **Answered (2026-11-21):** a new temporary error, retryable. Moot: rule F dropped (2026-11-24) |
 | Q-B4 | Should TCKEY_FAILCONF carry the GCI? | **Taken (2026-11-21):** no change |
-| Q-B5 | Forced start to R_gcp when a node group has only stale nodes? | No forced start in the first version |
+| Q-B5 | Forced start to R_gcp when a node group has only stale nodes? | **Decided (2026-12-22):** yes, with an explicit start option that accepts lost transactions (`review_2026-12-22/review.md` §8.3). Was: no forced start in the first version |
 | Q-B6 | `SET DurableCommits=0` on a running cluster: accepted as pending until the next SR, or refused? | Accepted as pending |
 | Q-B7 | Block activation while a node restart runs? | Yes |
 | Q-B8 | API node-id hold-back until the save of f or of f+1 (DI-5)? | **Answered (2026-11-21):** f+1 |
