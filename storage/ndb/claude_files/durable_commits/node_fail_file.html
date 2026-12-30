@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Node-Failure File</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* Same design system as durable_commits_plan.html: one reading column with figures that widen to 1100px */
+:root {
+  --paper: #f3f5f7;
+  --panel: #ffffff;
+  --ink: #16202a;
+  --muted: #55636f;
+  --rule: #d2dae1;
+  --band: #e8edf1;
+  --accent: #b0530e;
+  --accent-tint: #f7e4d4;
+  --link: #1d5a86;
+  --commit: #2462a8;
+  --complete: #217a4f;
+  --abort: #b6372b;
+  --gci: #6a4ea0;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --measure: 70ch;
+  --wide: 1100px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1418; --panel: #151e24; --ink: #e1e7ec; --muted: #98a6b1;
+    --rule: #2a3741; --band: #19242b; --accent: #ee9a4b; --accent-tint: #3a2a1b;
+    --link: #82b8e2; --commit: #62a0e0; --complete: #4fb37f; --abort: #e46c5f;
+    --gci: #a98ddc;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1418; --panel: #151e24; --ink: #e1e7ec; --muted: #98a6b1;
+  --rule: #2a3741; --band: #19242b; --accent: #ee9a4b; --accent-tint: #3a2a1b;
+  --link: #82b8e2; --commit: #62a0e0; --complete: #4fb37f; --abort: #e46c5f;
+  --gci: #a98ddc;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.page {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding-block: 48px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.col { max-width: var(--measure); margin-inline: auto; }
+.col > * + * { margin-top: 0.9em; }
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-stretch: 87.5%;
+  line-height: 1.15;
+  text-wrap: balance;
+  margin: 0;
+}
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 750; letter-spacing: -0.01em; }
+h2 { font-size: 27px; font-weight: 700; }
+h3 { font-size: 19px; font-weight: 650; }
+.col > h2 { margin-top: 2.4em; }
+.col > h3 { margin-top: 1.8em; }
+h2 .num { color: var(--muted); font-weight: 500; margin-right: 0.35em; font-variant-numeric: tabular-nums; }
+p { margin: 0; }
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+ul, ol { margin: 0; padding-left: 1.3em; }
+li + li { margin-top: 0.35em; }
+strong { font-weight: 600; }
+
+.eyebrow {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lede { font-size: 19.5px; line-height: 1.55; margin-top: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+
+nav.toc {
+  margin-top: 32px;
+  padding-block: 16px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-display);
+  font-size: 14.5px;
+}
+nav.toc ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px 20px;
+}
+nav.toc li + li { margin-top: 0; }
+nav.toc a { text-decoration: none; color: var(--ink); }
+nav.toc a:hover { color: var(--link); }
+nav.toc .n { color: var(--muted); display: inline-block; width: 1.6em; font-variant-numeric: tabular-nums; }
+
+.rule-box {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  padding: 14px 18px;
+  background: var(--panel);
+}
+.rule-box .eyebrow { margin-bottom: 4px; }
+
+figure { margin: 2em auto 0; max-width: var(--wide); }
+figure.mid { max-width: 900px; }
+.fig-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+figure svg { display: block; width: 100%; height: auto; color: var(--ink); font-family: var(--font-display); }
+.fig-scroll svg { min-width: 760px; }
+figcaption {
+  max-width: var(--measure);
+  margin: 12px auto 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+figcaption b { color: var(--ink); font-weight: 600; }
+
+/* SVG vocabulary */
+.s-band { fill: var(--band); }
+.s-lane { stroke: var(--rule); stroke-width: 1.5; }
+.s-msg { stroke: currentColor; stroke-width: 1.3; fill: none; }
+.s-msg.ok { stroke: var(--complete); stroke-width: 1.6; }
+.s-dash { stroke-dasharray: 5 4; }
+.s-mutline { stroke: var(--muted); stroke-width: 1; fill: none; }
+.s-box { fill: var(--panel); stroke: currentColor; stroke-width: 1; }
+.s-box.new { fill: var(--accent-tint); stroke: var(--accent); }
+.s-box.ok { stroke: var(--complete); stroke-width: 2; }
+.s-box.gone { fill: none; stroke: var(--muted); stroke-dasharray: 5 4; }
+.s-box.state { fill: color-mix(in srgb, var(--gci) 14%, var(--panel)); stroke: var(--gci); }
+.s-box.path { fill: color-mix(in srgb, var(--commit) 12%, var(--panel)); stroke: var(--commit); }
+.s-box.torn { fill: url(#nf-hatch); stroke: var(--abort); stroke-width: 1.6; }
+.s-plate { fill: var(--panel); }
+.s-t { fill: currentColor; font-size: 12px; }
+.s-sig { font-family: var(--font-mono); font-size: 11px; fill: currentColor; }
+.s-sm { font-size: 11px; }
+.s-b { font-weight: 700; font-size: 13.5px; }
+.s-mut { fill: var(--muted); }
+.s-acc { fill: var(--accent); }
+.s-ok { fill: var(--complete); }
+.s-bad { fill: var(--abort); }
+.s-cap { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; fill: var(--muted); }
+.tm { text-anchor: middle; }
+.te { text-anchor: end; }
+.ah { fill: currentColor; }
+.ah-ok { fill: var(--complete); }
+.s-x { stroke: var(--abort); stroke-width: 2.5; stroke-linecap: round; }
+.s-life { stroke: currentColor; stroke-width: 2.2; }
+.s-stop { stroke: var(--abort); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.s-r { stroke: var(--gci); stroke-width: 1.5; }
+.s-gci { fill: var(--gci); }
+.s-hatch { stroke: var(--abort); stroke-width: 2; }
+.s-dot { fill: currentColor; }
+
+/* tables */
+.table-wrap { overflow-x: auto; margin-top: 1.2em; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+th { font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1.5px solid var(--ink); }
+td.id { font-weight: 750; white-space: nowrap; }
+td code { font-size: 0.85em; }
+.wide-table { max-width: var(--wide); margin: 1.6em auto 0; }
+.wide-table .table-wrap { margin-top: 0; }
+.wide-table table { min-width: 720px; }
+
+.chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 1.6em auto 0; max-width: var(--wide); font-family: var(--font-display); }
+.chain .step {
+  flex: 1 1 200px; min-width: 0;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); padding: 10px 12px;
+  font-size: 14px; line-height: 1.4;
+}
+.chain .step b { display: block; font-size: 13px; color: var(--accent); letter-spacing: 0.04em; }
+
+footer { margin-top: 4em; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--font-display); font-size: 14px; color: var(--muted); }
+footer ul { list-style: none; padding: 0; margin-top: 8px; }
+footer code { background: none; padding: 0; }
+
+@media (max-width: 720px) {
+  body { font-size: 16.5px; }
+  .col > h2 { margin-top: 2em; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="col">
+  <p class="eyebrow">RONDB-1150 durable commits · X6 node failures</p>
+  <h1>The node-failure file</h1>
+  <p class="lede">Every data node that runs durable commits keeps a small file, <code>nodefail.dat</code>, in which it stores which nodes it saw fail and in which GCI. A system restart reads it to find the nodes whose REDO log misses commits that the cluster acknowledged without them. This document describes how the file is written in normal operation, what a crash leaves in it, and how a restart uses it.</p>
+  <div class="chips">
+    <span class="chip">nodefail.dat · 20 480 bytes</span>
+    <span class="chip">owner: QMGR</span>
+    <span class="chip">beside REDO path 0</span>
+    <span class="chip">mapped as the REDO log</span>
+  </div>
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#why"><span class="n">1</span>Why the file exists</a></li>
+      <li><a href="#layout"><span class="n">2</span>Where it lives, what is in it</a></li>
+      <li><a href="#normal"><span class="n">3</span>Normal operation</a></li>
+      <li><a href="#crash"><span class="n">4</span>Crashes</a></li>
+      <li><a href="#unsafe"><span class="n">5</span>Unsafe shutdown of the device</a></li>
+      <li><a href="#recovery"><span class="n">6</span>Recovery</a></li>
+      <li><a href="#limits"><span class="n">7</span>Limits</a></li>
+      <li><a href="#tests"><span class="n">8</span>Error inserts, tests, logs</a></li>
+      <li><a href="#code"><span class="n">9</span>Code map</a></li>
+    </ol>
+  </nav>
+</header>
+
+<section class="col" id="why">
+  <h2><span class="num">1</span>Why the file exists</h2>
+  <p>With durable commits a transaction is acknowledged when its COMMIT records are persistent in the REDO logs of the nodes that are alive. It does not wait for a global checkpoint. A system restart therefore restores to the last saved GCI <em>R</em> and then executes the <em>durable tail</em>: the commits after R that it finds in the REDO logs.</p>
+  <p>That only works if the restart knows which logs are complete. Take a node group with nodes X and Y:</p>
+  <ol>
+    <li>GCP R is saved. Both sysfiles say that X and Y are alive.</li>
+    <li>X fails. The cluster goes on and commits transactions on Y alone.</li>
+    <li>The whole cluster stops before the next GCP save.</li>
+  </ol>
+  <p>The sysfile is written at a GCP save, so no sysfile says that X failed. Without more information the restart would take X as a node with a complete log. If Y's log is not there, or X is elected to restore the node group, the commits acknowledged after X's failure are lost; if both take part, the tail is executed on a node that never saw part of it.</p>
+  <div class="rule-box">
+    <p class="eyebrow">The rule the file implements</p>
+    <p>Before any transaction commits without node X, every node that goes on has stored "X failed while GCI g was current" in persistent memory. At a system restart to R, a record with g&nbsp;&gt;&nbsp;R makes X <strong>stale</strong> if a node of its node group outlived the failure. A stale node takes no part in the system restart and joins by a node restart after it.</p>
+  </div>
+  <p>The file has a second job. A power loss is normally harmless: the device saves what it has acknowledged with its own stored energy. When that save fails, the device has lost writes that the node took as persistent. The device counts each such event itself, in its firmware: the dirty-shutdown count. The node's REDO log is then not to be trusted for the tail, so the node counts as stale too.</p>
+  <p>The node writes nothing when the power is lost, and could not. It writes at each <em>start</em>: the count that the device shows then. The next start reads the device's count again and compares it with the one in the file. A higher count means that a dirty shutdown happened in between (<a href="#unsafe">section 5</a>).</p>
+</section>
+
+<section class="col" id="layout">
+  <h2><span class="num">2</span>Where it lives, what is in it</h2>
+  <p>The file is <code>nodefail.dat</code> in the directory of REDO path 0: the first entry of <code>FileSystemPathRedoLog</code>, or <code>FileSystemPath</code> when there is none. NDBFS sets the directory (<code>GlobalData::theNodeFailFileDir</code>) and the map flags of the REDO log when it reads the configuration. QMGR maps the file itself with <code>ndb_pmem_map()</code>: with <code>MAP_SYNC</code> on a DAX file system, as the REDO files, or with <code>MAP_SHARED</code> in the test modes that run on ordinary memory.</p>
+  <p>A node has the file when durable commits are on or configured and <code>RedoLogMode=pmem</code> (<code>Dbdih::nodeFailFileNeeded()</code>). A node that cannot map it does not start: it could not run durable commits.</p>
+</section>
+
+<figure>
+  <div class="fig-scroll">
+  <svg viewBox="0 0 1100 300" role="img" aria-label="The file is 320 lines of 64 bytes: a header line, two lines for the start state, two slots for each node id 1 to 144, two slots for each of nine REDO paths, and eleven unused lines. A failure slot holds a magic word, a 64-bit sequence number, the failed node id, the GCI, the failure number, the slot index and a checksum in the last word.">
+    <text class="s-cap" x="20" y="18">THE FILE: 320 LINES OF 64 BYTES (5 PAGES); NOT TO SCALE</text>
+    <rect class="s-box" x="20" y="42" width="70" height="50"/>
+    <rect class="s-box state" x="90" y="42" width="110" height="50"/>
+    <rect class="s-box new" x="200" y="42" width="600" height="50"/>
+    <rect class="s-box path" x="800" y="42" width="160" height="50"/>
+    <rect class="s-box gone" x="960" y="42" width="120" height="50"/>
+    <text class="s-t s-b tm" x="55" y="71">header</text>
+    <text class="s-t s-b tm" x="145" y="64">start state</text>
+    <text class="s-t s-sm tm" x="145" y="80">2 slots</text>
+    <text class="s-t s-b tm" x="500" y="64">failure slots</text>
+    <text class="s-t s-sm tm" x="500" y="80">2 slots for each node id 1–144</text>
+    <text class="s-t s-b tm" x="880" y="64">path records</text>
+    <text class="s-t s-sm tm" x="880" y="80">2 slots × 9 REDO paths</text>
+    <text class="s-t s-sm s-mut tm" x="1020" y="71">zero</text>
+    <text class="s-sig s-mut tm" x="55" y="36">line 0</text>
+    <text class="s-sig s-mut tm" x="145" y="36">1–2</text>
+    <text class="s-sig s-mut tm" x="500" y="36">3–290</text>
+    <text class="s-sig s-mut tm" x="880" y="36">291–308</text>
+    <text class="s-sig s-mut tm" x="1020" y="36">309–319</text>
+    <text class="s-sig s-mut" x="20" y="108">byte 0</text>
+    <text class="s-sig s-mut tm" x="90" y="108">64</text>
+    <text class="s-sig s-mut tm" x="200" y="108">192</text>
+    <text class="s-sig s-mut tm" x="800" y="108">18 624</text>
+    <text class="s-sig s-mut tm" x="960" y="108">19 776</text>
+    <text class="s-sig s-mut te" x="1080" y="108">20 480</text>
+
+    <path class="s-mutline s-dash" d="M430 92 L20 170 M450 92 L1080 170"/>
+    <text class="s-cap" x="20" y="162">ONE FAILURE SLOT: 16 WORDS OF 32 BITS</text>
+    <rect class="s-box new" x="20" y="172" width="66.25" height="52"/>
+    <rect class="s-box new" x="86.25" y="172" width="132.5" height="52"/>
+    <rect class="s-box new" x="218.75" y="172" width="66.25" height="52"/>
+    <rect class="s-box new" x="285" y="172" width="66.25" height="52"/>
+    <rect class="s-box new" x="351.25" y="172" width="66.25" height="52"/>
+    <rect class="s-box new" x="417.5" y="172" width="66.25" height="52"/>
+    <rect class="s-box gone" x="483.75" y="172" width="530" height="52"/>
+    <rect class="s-box ok" x="1013.75" y="172" width="66.25" height="52"/>
+    <text class="s-sig tm" x="53" y="195">magic</text>
+    <text class="s-sig s-mut tm" x="53" y="211">"NFSL"</text>
+    <text class="s-sig tm" x="152.5" y="195">seq</text>
+    <text class="s-sig s-mut tm" x="152.5" y="211">64 bits</text>
+    <text class="s-sig tm" x="252" y="195">failed</text>
+    <text class="s-sig tm" x="252" y="211">node id</text>
+    <text class="s-sig tm" x="318" y="203">gci_hi</text>
+    <text class="s-sig tm" x="384" y="195">failure</text>
+    <text class="s-sig tm" x="384" y="211">number</text>
+    <text class="s-sig tm" x="450.5" y="195">slot</text>
+    <text class="s-sig tm" x="450.5" y="211">0 or 1</text>
+    <text class="s-sig s-mut tm" x="748.75" y="203">zero</text>
+    <text class="s-sig tm" x="1047" y="195">XXH3</text>
+    <text class="s-sig s-mut tm" x="1047" y="211">low 32</text>
+    <text class="s-sig s-mut tm" x="53" y="240">0</text>
+    <text class="s-sig s-mut tm" x="152.5" y="240">1–2</text>
+    <text class="s-sig s-mut tm" x="252" y="240">3</text>
+    <text class="s-sig s-mut tm" x="318" y="240">4</text>
+    <text class="s-sig s-mut tm" x="384" y="240">5</text>
+    <text class="s-sig s-mut tm" x="450.5" y="240">6</text>
+    <text class="s-sig s-mut tm" x="748.75" y="240">7–14</text>
+    <text class="s-sig s-mut tm" x="1047" y="240">15</text>
+    <text class="s-t s-sm s-mut" x="20" y="270">The slots of node id n are lines 1 + 2n and 2 + 2n. Node id 0 is no node: its two slots hold the start state.</text>
+    <text class="s-t s-sm s-mut" x="20" y="287">The checksum covers words 0–14, so the slot's own place (word 6) and the node id are part of what it protects.</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 1.</b> Every record is one 64-byte line, the unit that the persist calls write, and has two slots. The path records lie in the last page, which a file written before they existed has as zeros, so the file size and the format version did not change when they were added.</figcaption>
+</figure>
+
+<section class="col">
+  <h3>The four kinds of line</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Line</th><th>Magic</th><th>Content</th><th>Written</th></tr></thead>
+    <tbody>
+      <tr><td class="id">Header</td><td><code>NFF1</code></td><td>Format version (1), own node id</td><td>Once, when the file is made</td></tr>
+      <tr><td class="id">Failure slot</td><td><code>NFSL</code></td><td>Failed node id, <code>gci_hi</code>, QMGR's failure number, seq</td><td>At every node failure, before PREP_FAILCONF</td></tr>
+      <tr><td class="id">Start state</td><td><code>NFST</code></td><td>Flags word: <code>TF_UNSAFE</code>; seq</td><td>At every start, and when the start completes</td></tr>
+      <tr><td class="id">Path record</td><td><code>NFPD</code></td><td>Id of a REDO directory, its dirty-shutdown count; seq</td><td>At every start, after the start state</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Two slots and one sequence number</h3>
+  <p>A record is never written over the latest valid one. Each record has two slots. The <em>latest</em> record is the valid slot with the higher seq, and a new record goes to the other slot (<code>NodeFailFile::latest()</code>). A slot is valid when its magic, node id, slot index and checksum are right and its seq is not 0.</p>
+  <p>The seq comes from one counter for the whole file, <code>c_nodeFailSeq</code>. When QMGR maps the file it sets the counter to the highest seq of any valid line, and every write takes the next number. So the seq orders all records of the file, not only the two slots of one node. All nodes of one failure get the same seq. The recovery uses both facts (<a href="#recovery">section 6</a>).</p>
+  <p>Only the latest failure of a node is kept. An older one is of no use: if the latest has a GCI at or before R, so have the older ones.</p>
+</section>
+
+<section class="col" id="normal">
+  <h2><span class="num">3</span>Normal operation</h2>
+
+  <h3>At a start</h3>
+  <ol>
+    <li><strong>NDBFS</strong>, reading the configuration, probes every REDO path and keeps the result in <code>GlobalData::theRedoPmemPath</code>: the dirty-shutdown count of the devices behind it and an id of the directory.</li>
+    <li><strong>An initial start</strong> removes the file with the rest of the file system (<code>Ndbcntr::clearFilesystem()</code>). Its records carry GCIs of the cluster before, far above those of the new one, and would make every node stale at the first system restart. If the unlink fails the node stops.</li>
+    <li><strong>Before the election</strong>, when DIH has read the sysfile, QMGR reads the file with <code>pread()</code> (<code>readNodeFailFile()</code>). It is not mapped yet. This gives the stale nodes for the election and whether this start follows an unsafe shutdown. In a system restart NDBCNTR reads it the same way for the master (<a href="#recovery">section 6</a>).</li>
+    <li><strong>Start phase 3</strong>: QMGR maps the file (<code>openNodeFailFile()</code>, <code>mapNodeFailFile()</code>), before the node takes part in any commit. A file that is missing, of another size or with a header of another node id is made new: zeroed, drained, then the header, drained. Then the start state and the path records are written (<code>writeStartState()</code>).</li>
+    <li><strong>Start phase 101</strong>, the start complete: if the start state has <code>TF_UNSAFE</code>, it is written again without it.</li>
+  </ol>
+  <p>A node that learns later that durable commits are on maps the file then. In an online activation the master's DIH sends <code>DURABLE_ACTIVATE_REQ</code> (Prepare) to every node, and each DIH asks its own QMGR to map the file (MapFile, a direct call in the same thread). A node that cannot map it refuses, and the activation fails.</p>
+
+  <h3>At a node failure</h3>
+  <p>QMGR's failure protocol has a prepare and a commit round. The president sends PREP_FAILREQ with the failed nodes to every live node, itself too. On PREP_FAILREQ a node tells DIH to block commits, and they stay blocked until COMMIT_FAILREQ. Between the two, <code>recordNodeFailures()</code> writes the file:</p>
+  <ul>
+    <li>One line for each failed node, into the slot that does not hold its latest record.</li>
+    <li>The GCI is the current <code>gci_hi</code>, or the one of a pending GCP_PREPARE (<code>Dbdih::nodeFailGciHi()</code>), as a transaction may commit in that one without the failed node.</li>
+    <li>All lines of the failure get one seq.</li>
+    <li>One <code>ndb_pmem_drain()</code> for all of them. Only then PREP_FAILCONF is sent.</li>
+  </ul>
+</section>
+
+<figure class="mid">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 900 440" role="img" aria-label="Sequence: the president sends PREP_FAILREQ; each live node blocks commits, writes one line per failed node to its node-failure file and drains; only then it sends PREP_FAILCONF. When every node has confirmed, the president runs the arbitration and sends COMMIT_FAILREQ, after which commits run without the failed nodes. Between the record and COMMIT_FAILREQ the record is pending.">
+    <defs>
+      <marker id="nf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+      <marker id="nf-ah-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-ok" d="M0 0 L10 5 L0 10 z"/></marker>
+    </defs>
+    <rect class="s-band" x="30" y="118" width="840" height="212" rx="4"/>
+    <text class="s-cap tm" x="605" y="322">PENDING UNTIL COMMIT_FAILREQ</text>
+    <line class="s-lane" x1="140" y1="42" x2="140" y2="430"/>
+    <line class="s-lane" x1="450" y1="42" x2="450" y2="430"/>
+    <line class="s-lane" x1="760" y1="42" x2="760" y2="430"/>
+    <rect class="s-box" x="40" y="8" width="200" height="34" rx="3"/>
+    <rect class="s-box" x="350" y="8" width="200" height="34" rx="3"/>
+    <rect class="s-box new" x="660" y="8" width="200" height="34" rx="3"/>
+    <text class="s-t s-b tm" x="140" y="30">President (QMGR)</text>
+    <text class="s-t s-b tm" x="450" y="30">Every live node (QMGR)</text>
+    <text class="s-t s-b tm" x="760" y="30">its nodefail.dat</text>
+
+    <line class="s-msg" x1="140" y1="80" x2="448" y2="80" marker-end="url(#nf-ah)"/>
+    <text class="s-sig tm" x="295" y="72">PREP_FAILREQ(failed nodes, failure no)</text>
+    <text class="s-t s-sm s-mut" x="462" y="84">DIH blocks commits (BLOCK_COMMIT_ORD)</text>
+
+    <line class="s-msg" x1="450" y1="150" x2="758" y2="150" marker-end="url(#nf-ah)"/>
+    <text class="s-t s-sm tm" x="605" y="142">one line per failed node: g, failure no, seq</text>
+    <line class="s-msg" x1="450" y1="185" x2="758" y2="185" marker-end="url(#nf-ah)"/>
+    <text class="s-sig tm" x="605" y="177">ndb_pmem_drain()</text>
+    <text class="s-t s-sm s-acc" x="772" y="189">persistent</text>
+
+    <line class="s-msg ok" x1="450" y1="235" x2="142" y2="235" marker-end="url(#nf-ah-ok)"/>
+    <text class="s-sig tm" x="295" y="227">PREP_FAILCONF</text>
+
+    <circle class="s-dot" cx="140" cy="285" r="3.5"/>
+    <text class="s-t s-sm" x="152" y="281">every live node confirmed:</text>
+    <text class="s-t s-sm" x="152" y="296">the arbitration (handleArbitCheck)</text>
+
+    <line class="s-msg" x1="140" y1="355" x2="448" y2="355" marker-end="url(#nf-ah)"/>
+    <text class="s-sig tm" x="295" y="347">COMMIT_FAILREQ</text>
+
+    <circle class="s-dot" cx="450" cy="395" r="3.5"/>
+    <text class="s-t s-sm" x="462" y="391">pending state cleared, commits unblocked:</text>
+    <text class="s-t s-sm" x="462" y="406">commits now run without the failed nodes</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 2.</b> A failure is committed only when every live node has confirmed its prepare, and a node confirms only after its record is persistent. So when the first transaction commits without the failed node, the record is in the file of every node that is still running. In the shaded span the record is pending: a node that loses the arbitration there takes it back.</figcaption>
+</figure>
+
+<section class="col">
+  <h3>A failure prepared in several rounds</h3>
+  <p>A node that knows of more failed nodes than the PREP_FAILREQ names answers PREP_FAILREF, and the president starts a new round with the larger set and the next failure number. A node may thus record the same failed node in several rounds before one COMMIT_FAILREQ.</p>
+  <p>QMGR keeps the seq of the first record written since the last COMMIT_FAILREQ (<code>c_nodeFailPendingSeq</code>) and the nodes recorded since (<code>c_nodeFailPendingNodes</code>). A node whose latest record is already pending gets the new record <em>in the same slot</em>. The other slot keeps the record from before the failure. COMMIT_FAILREQ clears the pending state: the records are then final.</p>
+
+  <h3>A lost arbitration</h3>
+  <p>In a network split each side prepares the failure of the other. Only one side wins the arbitration. The side that loses stops before COMMIT_FAILREQ and has committed nothing without the nodes it recorded, so its records are no evidence. Left in the file, they would make the winners stale at a later system restart, and with two nodes each would make the other stale.</p>
+  <p><code>retractNodeFailures()</code>, the first thing in <code>stateArbitCrash()</code>, takes them back. For each pending node it zeroes the slot whose seq is at or above the first pending seq and drains. The record from before the failure is the latest again.</p>
+
+  <h3>Looking at the file</h3>
+  <p><code>ndbinfo.node_failure_records</code> shows the latest record of each node in the mapped file of every data node: <code>node_id</code> (the node that holds the file), <code>failed_node_id</code>, <code>gci_hi</code>, <code>failure_no</code>, <code>seq</code> and <code>pending</code> (1 between the record and its COMMIT_FAILREQ).</p>
+</section>
+
+<section class="col" id="crash">
+  <h2><span class="num">4</span>Crashes</h2>
+  <p>Two kinds of crash differ. When the process stops (an error, a kill), every store it made is in the mapping and stays. When the machine loses power, a line that was stored but not yet drained is old, new or <em>torn</em>: persistent memory keeps a store whole only up to 8 bytes, so a 64-byte line can come back with some of its words new and some old. The drain (<code>SFENCE</code>, or <code>DSB</code> on ARM) is the point after which a line is persistent.</p>
+  <p>A torn line fails its checksum and is not valid. The reader then takes the other slot, which was not touched: the write never happened.</p>
+</section>
+
+<figure class="mid">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 900 270" role="img" aria-label="Three states of the two slots of one node. Before: slot 0 holds seq 7 and is the latest, slot 1 holds the older seq 4. Power loss during the store of seq 12 into slot 1: slot 1 is torn and fails its checksum, the reader still takes slot 0. After the store is drained: slot 1 with seq 12 is the latest.">
+    <defs>
+      <pattern id="nf-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line class="s-hatch" x1="0" y1="0" x2="0" y2="8"/>
+      </pattern>
+    </defs>
+    <text class="s-cap tm" x="350" y="22">SLOT 0</text>
+    <text class="s-cap tm" x="570" y="22">SLOT 1</text>
+    <text class="s-cap" x="690" y="22">THE READER TAKES</text>
+
+    <text class="s-t s-b" x="20" y="60">Before</text>
+    <text class="s-t s-sm s-mut" x="20" y="77">the next record goes to slot 1</text>
+    <rect class="s-box ok" x="250" y="38" width="200" height="50" rx="3"/>
+    <rect class="s-box" x="470" y="38" width="200" height="50" rx="3"/>
+    <text class="s-sig tm" x="350" y="67">seq 7 · GCI 31</text>
+    <text class="s-sig s-mut tm" x="570" y="67">seq 4 · GCI 18</text>
+    <text class="s-t s-ok" x="690" y="67">slot 0</text>
+
+    <text class="s-t s-b" x="20" y="135">Power loss during</text>
+    <text class="s-t s-b" x="20" y="152">the store into slot 1</text>
+    <rect class="s-box ok" x="250" y="118" width="200" height="50" rx="3"/>
+    <rect class="s-box torn" x="470" y="118" width="200" height="50" rx="3"/>
+    <rect class="s-plate" x="500" y="131" width="140" height="24" rx="2"/>
+    <text class="s-sig tm" x="350" y="147">seq 7 · GCI 31</text>
+    <text class="s-sig s-bad tm" x="570" y="147">torn: bad checksum</text>
+    <text class="s-t s-ok" x="690" y="139">slot 0</text>
+    <text class="s-t s-sm s-mut" x="690" y="156">the write never happened</text>
+
+    <text class="s-t s-b" x="20" y="215">Store drained</text>
+    <text class="s-t s-sm s-mut" x="20" y="232">the next record goes to slot 0</text>
+    <rect class="s-box" x="250" y="198" width="200" height="50" rx="3"/>
+    <rect class="s-box ok" x="470" y="198" width="200" height="50" rx="3"/>
+    <text class="s-sig s-mut tm" x="350" y="227">seq 7 · GCI 31</text>
+    <text class="s-sig tm" x="570" y="227">seq 12 · GCI 57</text>
+    <text class="s-t s-ok" x="690" y="227">slot 1</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 3.</b> The two slots of one failed node. A power loss during a store costs at most the record being written. No one relied on that record yet, because the node had not sent PREP_FAILCONF.</figcaption>
+</figure>
+
+<section class="col">
+  <h3>Every point where a node can stop</h3>
+  <p>The argument is the same at each point: the record is persistent before the node tells anyone, and whatever the crash leaves is either the state before the write or the state after it.</p>
+</section>
+
+<div class="wide-table">
+<div class="table-wrap">
+<table>
+  <thead><tr><th>The node stops</th><th>In the file</th><th>Why it is safe</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="id">Before or during the store of a failure record</td>
+      <td>The record from before, or a torn line that is not valid</td>
+      <td>The node did not send PREP_FAILCONF. The president cannot commit the failure with this node; it becomes part of the failure, and the others prepare again. No transaction committed without the failed node on the strength of this node's record.</td>
+    </tr>
+    <tr>
+      <td class="id">After the drain, before PREP_FAILCONF<br>(error insert 990)</td>
+      <td>The new record</td>
+      <td>As above for the cluster. The record is of a failure that this node never saw committed, but the node it names did fail first: at worst it is taken as stale and joins by a node restart, which is always correct.</td>
+    </tr>
+    <tr>
+      <td class="id">After PREP_FAILCONF, before COMMIT_FAILREQ</td>
+      <td>The new record; that it was pending is lost with the process</td>
+      <td>The same. Pending is state in memory only: it matters to a node that goes on running and may have to take the record back.</td>
+    </tr>
+    <tr>
+      <td class="id">During the store of a later round, over the pending record</td>
+      <td>The pending record of the round before, the new one, or a torn line; then the record from before the failure is the latest</td>
+      <td>A torn line gives what a retraction gives. The node stops before the PREP_FAILCONF of this round, and commits were blocked since the first round.</td>
+    </tr>
+    <tr>
+      <td class="id">During a retraction</td>
+      <td>For each pending node: zeroed, torn, or still whole</td>
+      <td>Zeroed and torn both mean taken back. Only one slot of a node is ever zeroed; the slot with the record from before is not written. A record still whole is the first limit of <a href="#limits">section 7</a>.</td>
+    </tr>
+    <tr>
+      <td class="id">While the file is made</td>
+      <td>No valid header</td>
+      <td>The file is zeroed and drained before the header is written, so a valid header never stands over old lines. The next start makes the file again; it had no records.</td>
+    </tr>
+    <tr>
+      <td class="id">During the start state or the path records</td>
+      <td>See <a href="#unsafe">section 5</a></td>
+      <td>The order of the two writes keeps an unsafe verdict through any crash.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+</div>
+
+<section class="col" id="unsafe">
+  <h2><span class="num">5</span>Unsafe shutdown of the device</h2>
+  <p>On a power loss the device saves what it has acknowledged with its own energy store. A <em>dirty shutdown</em> is a power loss where that save failed: the energy store was dead, or the firmware had a fault. The device keeps a count of these in its firmware, which Linux shows in sysfs for NVDIMM (nfit, papr) and CXL devices. After such a shutdown a line that was drained may be missing. No checksum in the REDO log can tell that from a log that simply ends earlier, so the node must not be trusted for the durable tail.</p>
+  <p>The count is the device's. The node only reads it, and never writes anything at the time of the power loss. What the node does is remember, in this file, the count it read at its last start, so that the next start can see whether the count rose while the node ran or was down.</p>
+  <p>Two kinds of line do this. The <strong>path records</strong> hold what the devices showed at the last start. The <strong>start state</strong> holds the verdict, for as long as it matters.</p>
+</section>
+
+<figure>
+  <div class="fig-scroll">
+  <svg viewBox="0 0 1100 232" role="img" aria-label="The words of a start-state line: magic NFST, a 64-bit seq, node id 0, the slot index in word 6, the flags in word 9 and the checksum in word 15. The words of a path-record line: magic NFPD, a 64-bit seq, the record number k in word 3, the 64-bit id of the directory in words 4 and 5, the slot index in word 6, the 64-bit dirty-shutdown count in words 7 and 8, and the checksum in word 15.">
+    <text class="s-cap" x="20" y="18">START STATE: THE TWO SLOTS OF NODE ID 0, LINES 1 AND 2</text>
+    <rect class="s-box state" x="20" y="28" width="66.25" height="52"/>
+    <rect class="s-box state" x="86.25" y="28" width="132.5" height="52"/>
+    <rect class="s-box state" x="218.75" y="28" width="66.25" height="52"/>
+    <rect class="s-box gone" x="285" y="28" width="132.5" height="52"/>
+    <rect class="s-box state" x="417.5" y="28" width="66.25" height="52"/>
+    <rect class="s-box gone" x="483.75" y="28" width="132.5" height="52"/>
+    <rect class="s-box new" x="616.25" y="28" width="66.25" height="52"/>
+    <rect class="s-box gone" x="682.5" y="28" width="331.25" height="52"/>
+    <rect class="s-box ok" x="1013.75" y="28" width="66.25" height="52"/>
+    <text class="s-sig tm" x="53" y="51">magic</text>
+    <text class="s-sig s-mut tm" x="53" y="67">"NFST"</text>
+    <text class="s-sig tm" x="152.5" y="51">seq</text>
+    <text class="s-sig s-mut tm" x="152.5" y="67">64 bits</text>
+    <text class="s-sig tm" x="252" y="51">node id</text>
+    <text class="s-sig s-mut tm" x="252" y="67">0</text>
+    <text class="s-sig s-mut tm" x="351.25" y="59">zero</text>
+    <text class="s-sig tm" x="450.5" y="51">slot</text>
+    <text class="s-sig s-mut tm" x="450.5" y="67">0 or 1</text>
+    <text class="s-sig s-mut tm" x="550" y="59">zero</text>
+    <text class="s-sig tm" x="649.5" y="59">flags</text>
+    <text class="s-sig s-mut tm" x="848" y="59">zero</text>
+    <text class="s-sig tm" x="1047" y="51">XXH3</text>
+    <text class="s-sig s-mut tm" x="1047" y="67">low 32</text>
+    <text class="s-sig s-mut tm" x="53" y="96">0</text>
+    <text class="s-sig s-mut tm" x="152.5" y="96">1–2</text>
+    <text class="s-sig s-mut tm" x="252" y="96">3</text>
+    <text class="s-sig s-mut tm" x="351.25" y="96">4–5</text>
+    <text class="s-sig s-mut tm" x="450.5" y="96">6</text>
+    <text class="s-sig s-mut tm" x="550" y="96">7–8</text>
+    <text class="s-sig s-mut tm" x="649.5" y="96">9</text>
+    <line class="s-mutline" x1="649.5" y1="100" x2="649.5" y2="105"/>
+    <text class="s-sig s-acc tm" x="649.5" y="117">flags: 0 or TF_UNSAFE(2)</text>
+    <text class="s-sig s-mut tm" x="848" y="96">10–14</text>
+    <text class="s-sig s-mut tm" x="1047" y="96">15</text>
+
+    <text class="s-cap" x="20" y="136">PATH RECORD k: TWO SLOTS, LINES 291 + 2k AND 292 + 2k</text>
+    <rect class="s-box path" x="20" y="146" width="66.25" height="52"/>
+    <rect class="s-box path" x="86.25" y="146" width="132.5" height="52"/>
+    <rect class="s-box path" x="218.75" y="146" width="66.25" height="52"/>
+    <rect class="s-box new" x="285" y="146" width="132.5" height="52"/>
+    <rect class="s-box path" x="417.5" y="146" width="66.25" height="52"/>
+    <rect class="s-box new" x="483.75" y="146" width="132.5" height="52"/>
+    <rect class="s-box gone" x="616.25" y="146" width="397.5" height="52"/>
+    <rect class="s-box ok" x="1013.75" y="146" width="66.25" height="52"/>
+    <text class="s-sig tm" x="53" y="169">magic</text>
+    <text class="s-sig s-mut tm" x="53" y="185">"NFPD"</text>
+    <text class="s-sig tm" x="152.5" y="169">seq</text>
+    <text class="s-sig s-mut tm" x="152.5" y="185">64 bits</text>
+    <text class="s-sig tm" x="252" y="169">record</text>
+    <text class="s-sig s-mut tm" x="252" y="185">k, 0–8</text>
+    <text class="s-sig tm" x="351.25" y="169">id of the directory</text>
+    <text class="s-sig s-mut tm" x="351.25" y="185">64 bits, 0: none</text>
+    <text class="s-sig tm" x="450.5" y="169">slot</text>
+    <text class="s-sig s-mut tm" x="450.5" y="185">0 or 1</text>
+    <text class="s-sig tm" x="550" y="169">device count</text>
+    <text class="s-sig s-mut tm" x="550" y="185">dirty shutdowns</text>
+    <text class="s-sig s-mut tm" x="815" y="177">zero</text>
+    <text class="s-sig tm" x="1047" y="169">XXH3</text>
+    <text class="s-sig s-mut tm" x="1047" y="185">low 32</text>
+    <text class="s-sig s-mut tm" x="53" y="214">0</text>
+    <text class="s-sig s-mut tm" x="152.5" y="214">1–2</text>
+    <text class="s-sig s-mut tm" x="252" y="214">3</text>
+    <text class="s-sig s-mut tm" x="351.25" y="214">4–5</text>
+    <text class="s-sig s-mut tm" x="450.5" y="214">6</text>
+    <text class="s-sig s-mut tm" x="550" y="214">7–8</text>
+    <text class="s-sig s-mut tm" x="815" y="214">9–14</text>
+    <text class="s-sig s-mut tm" x="1047" y="214">15</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 4.</b> Both are ordinary lines of the file: two slots, and the latest is the valid one with the higher seq. The seq is not the device's count. It is the file's own write counter, from which QMGR takes the next number for every line it writes, and it only says which slot is the newer. The device's count is the field in words 7–8 of the path record. Words 7–8 of the start state and bit 0 of its flags are not used: an earlier version kept one count there, summed over all paths.</figcaption>
+</figure>
+
+<section class="col">
+  <h3>The path records: what the devices showed</h3>
+  <p>There are nine, one for each place where REDO log files can lie:</p>
+  <ul>
+    <li><strong>Records 0–7</strong> are the entries of <code>FileSystemPathRedoLog</code> in the order given: one directory per NUMA domain, or one for all.</li>
+    <li><strong>Record 8</strong> is <code>FileSystemPath</code>, where the REDO log lies when the list is empty (REDO path number 15 in the code).</li>
+  </ul>
+  <p>Each holds two values that NDBFS's probe found at this start (<code>GlobalData::theRedoPmemPath</code>):</p>
+  <ul>
+    <li><strong>The count</strong>: the dirty-shutdown counts of the devices in the region behind the directory, added up.</li>
+    <li><strong>The id</strong>: the XXH3 of the directory's real path, with the lowest bit set so that it is never 0. It says which directory the count belongs to. The record number does not: it is only a place in the list, and the list can change.</li>
+  </ul>
+  <p>A record with id 0 means "nothing to compare". It is written for a place that is not used, for a path that was not probed, and for a device that shows no count. All nine records are written every time, so a path that is taken out of the list, or stops showing a count, has its old record cleared.</p>
+  <p>An entry of the list that is the same directory as <code>FileSystemPath</code> is probed once and gets a copy. Two records then carry the same id and count, which does no harm.</p>
+
+  <h3>The start state: the verdict, kept until it no longer matters</h3>
+  <p>The start state is one flags word with one flag, <code>TF_UNSAFE</code>: an unsafe shutdown was found, and no start has completed since. The flags word is 0 on a normal start and <code>TF_UNSAFE</code>(2) only from the start that finds an unsafe shutdown until a start completes. That one bit, set or not, is all the information in the line. It has a line of its own, with a checksum and two slots, so that it is written as safely as any other record, and it uses the slots of node id 0, which no node has.</p>
+  <p>The counts alone cannot carry this. Once a start has seen the higher count it must store it, or every later start would raise the alarm again. But from that moment the counts look normal, while the node's log is still the one that may miss writes. The flag remembers the verdict across that gap. It is cleared when a start completes (start phase 101). By then the node has been brought up to date by the nodes that were not hit, and its log is rebuilt from a known point.</p>
+
+  <h3>The comparison</h3>
+  <p>Before the election QMGR reads the file and compares it with what the probe found (<code>readNodeFailFile()</code>, <code>NodeFailFile::unsafeShutdown()</code>). The start follows an unsafe shutdown when:</p>
+  <ul>
+    <li>the start state has <code>TF_UNSAFE</code>; or</li>
+    <li>some path record with an id has a path now with <em>the same id</em> and a higher count; or</li>
+    <li>the file has a path record but no start state (<code>startStateLost()</code>).</li>
+  </ul>
+  <p>What this gives:</p>
+  <ul>
+    <li><strong>Each directory is compared with itself.</strong> A rise on one path is not hidden by a lower count on another.</li>
+    <li><strong>A reordered list is no alarm.</strong> The id finds the directory wherever it now stands in the list.</li>
+    <li><strong>A new path is no alarm.</strong> No record has its id, so it is not compared. Its count is recorded for the next start.</li>
+    <li><strong>Only a rise counts.</strong> A lower count, as after a device was replaced, is not an unsafe shutdown.</li>
+    <li><strong>A file with no start state and no path record gives no verdict.</strong> That is the first start with the file: there is nothing to compare with.</li>
+    <li><strong>A file with a path record but no start state is unsafe.</strong> No crash leaves that. The start state is drained before any path record is written, and its two slots are written in turn, so a torn write leaves the state before it. A start state that was persistent has been lost, and the device is not trusted with the durable tail either.</li>
+  </ul>
+  <p>The comparison is made only when the sysfile says that durable commits are on. Without them there is no durable tail to protect, and the counts are simply recorded. Error insert 992 gives the verdict without any count.</p>
+  <p>DBLQH makes a check of its own for every log part, against the count in the last-file slot of its REDO files, and logs a warning. QMGR's check is the one that acts, as the verdict must be known before the election, before any REDO file is opened.</p>
+
+  <h3>What the verdict does</h3>
+  <ul>
+    <li>QMGR sets <code>GlobalData::theNodeFailUnsafeShutdown</code> and logs a warning.</li>
+    <li>In the election the node gives up its claim: it runs as a node that cannot be restored on its own, so it does not become president.</li>
+    <li>In a system restart NDBCNTR sets <code>NF_F_UNSAFE_SHUTDOWN</code> in its CNTR_START_REQ, and the master makes the node stale: it takes no part in the restart and joins by a node restart after it (<a href="#recovery">section 6</a>).</li>
+    <li>In a node restart nothing else changes. The node copies what it misses in any case.</li>
+  </ul>
+
+  <h3>The writes, and their order</h3>
+  <p><code>writeStartState()</code> makes both. It runs in start phase 3, when the file is mapped, and once more in phase 101 if the flag was set:</p>
+  <ol>
+    <li>The start state into its next slot, with or without <code>TF_UNSAFE</code>. Drain.</li>
+    <li>The nine path records, each into its next slot, with the counts of this start. Drain.</li>
+  </ol>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>The node stops</th><th>The next start sees</th></tr></thead>
+    <tbody>
+      <tr><td class="id">Before the flag is persistent</td><td>The old counts: the rise is found again</td></tr>
+      <tr><td class="id">After the flag, before or during the counts</td><td><code>TF_UNSAFE</code></td></tr>
+      <tr><td class="id">Anywhere before the start completes</td><td><code>TF_UNSAFE</code></td></tr>
+      <tr><td class="id">After the start completed</td><td>No flag and the new counts: a normal start</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Written the other way round, a crash between the two writes would record the new counts without the flag, and the unsafe shutdown would be forgotten. A torn line in either write falls back to the other slot, as for a failure record.</p>
+
+  <h3>An example</h3>
+  <p>A node with two REDO directories, A and B. The table follows the file over four starts.</p>
+</section>
+
+<div class="wide-table">
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Start</th><th>The devices show</th><th>Before the election</th><th>Written in start phase 3</th><th>When the start completes</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="id">1<br>the file is new</td>
+      <td>A: 3<br>B: 0</td>
+      <td>No file, no verdict</td>
+      <td>State: no flag<br>Record 0: A, 3<br>Record 1: B, 0</td>
+      <td>Nothing to clear</td>
+    </tr>
+    <tr>
+      <td class="id">2<br>after a power loss that A's device did not save</td>
+      <td>A: 4<br>B: 0</td>
+      <td>A now 4, its record 3: <strong>unsafe</strong>. The node is stale.</td>
+      <td>State: <code>TF_UNSAFE</code>, drained<br>Record 0: A, 4<br>Record 1: B, 0</td>
+      <td>Not reached: the node stops during its start</td>
+    </tr>
+    <tr>
+      <td class="id">3</td>
+      <td>A: 4<br>B: 0</td>
+      <td>The counts are equal, but the state has <code>TF_UNSAFE</code>: <strong>unsafe</strong> still</td>
+      <td>State: <code>TF_UNSAFE</code><br>Records as before</td>
+      <td>State: no flag. Log: "the start after the unsafe shutdown … completed"</td>
+    </tr>
+    <tr>
+      <td class="id">4<br>the list now names B first, and a new directory C</td>
+      <td>B: 0<br>A: 4<br>C: 1</td>
+      <td>A and B are found by id and have not risen. C has no record. No verdict.</td>
+      <td>State: no flag<br>Record 0: B, 0<br>Record 1: A, 4<br>Record 2: C, 1</td>
+      <td>Nothing to clear</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+</div>
+
+<section class="col">
+  <p>Start 3 shows why the flag is needed: start 2 had already stored the count of 4. Start 4 shows why the records carry an id: compared by their place in the list, record 0 (A, 4) against B's 0 would pass, but record 1 (B, 0) against A's 4 would be taken as a rise.</p>
+  <p>The test modes on ordinary memory show no count: <code>nodax</code> is not probed at all, and <code>emulated</code> has no device that counts. Their records have id 0, and error insert 992 is the way to an unsafe start there.</p>
+</section>
+
+<section class="col" id="recovery">
+  <h2><span class="num">6</span>Recovery</h2>
+  <p>A node restart does not use the records: the node copies what it misses from a live node. They are used in a system restart, in three places, each a little later and with more knowledge than the one before.</p>
+</section>
+
+<div class="chain">
+  <div class="step"><b>1 · DIH</b>reads the sysfile: the restart's GCI R, the node groups, each node's last completed GCI.</div>
+  <div class="step"><b>2 · QMGR, before the election</b>reads its own file: the nodes it finds stale, and whether its own device had an unsafe shutdown.</div>
+  <div class="step"><b>3 · The election</b>no stale node becomes president; a stale node is told so and gives up its claim.</div>
+  <div class="step"><b>4 · NDBCNTR</b>every node sends its records to the master with CNTR_START_REQ.</div>
+  <div class="step"><b>5 · The master</b>marks the stale nodes, and checks that every node group can still be restored.</div>
+  <div class="step"><b>6 · After the restart</b>the stale nodes join by node restarts.</div>
+</div>
+
+<section class="col">
+  <h3>Which record makes a node stale</h3>
+  <p>A record of X with a GCI after R is not enough. If a whole node group fails, one node after the other, the nodes of the other groups record both failures after R. Were both stale, no restart could restore the group, although its last node has all of its data.</p>
+  <p>So a record makes X stale only if a node of X's node group <em>outlived</em> the failure (<code>NodeFailFile::outlived()</code>). The node that holds the record decides, as it alone knows the order of its records. A peer of X in the same node group outlived X's failure when the sysfile shows that it took part in the GCP save of R, and one of these holds:</p>
+  <ul>
+    <li>the peer is the recording node itself;</li>
+    <li>the file has no failure of the peer after R;</li>
+    <li>the peer's latest failure has a higher seq: it failed later.</li>
+  </ul>
+  <p>Nodes that failed in one failure have the same seq, so neither outlived the other.</p>
+</section>
+
+<figure>
+  <div class="fig-scroll">
+  <svg viewBox="0 0 1020 250" role="img" aria-label="Three cases for a node group of X and Y. First: X fails and Y runs on until the cluster stops; X is stale and Y restores the group. Second: X fails, then Y fails and the cluster stops; X is stale because Y failed later with a higher seq, Y is not stale because it was the last of its group. Third: X and Y fail together with the same seq; neither is stale.">
+    <!-- case A -->
+    <text class="s-cap" x="10" y="18">X FAILS, ITS PEER RUNS ON</text>
+    <line class="s-r" x1="70" y1="36" x2="70" y2="150"/>
+    <text class="s-t s-sm s-gci tm" x="70" y="164">GCP R</text>
+    <text class="s-t s-b" x="14" y="74">X</text>
+    <text class="s-t s-b" x="14" y="124">Y</text>
+    <line class="s-life" x1="36" y1="70" x2="150" y2="70"/>
+    <path class="s-x" d="M144 64 L156 76 M156 64 L144 76"/>
+    <text class="s-sig s-mut tm" x="150" y="56">seq 5</text>
+    <line class="s-life" x1="36" y1="120" x2="280" y2="120"/>
+    <line class="s-stop" x1="280" y1="36" x2="280" y2="150"/>
+    <text class="s-t s-sm s-bad tm" x="280" y="164">cluster stops</text>
+    <text class="s-t s-bad" x="10" y="196">X: stale. Y outlived it.</text>
+    <text class="s-t s-ok" x="10" y="216">Y: restores the node group.</text>
+
+    <!-- case B -->
+    <text class="s-cap" x="350" y="18">THE WHOLE NODE GROUP FAILS, X FIRST</text>
+    <line class="s-r" x1="410" y1="36" x2="410" y2="150"/>
+    <text class="s-t s-sm s-gci tm" x="410" y="164">GCP R</text>
+    <text class="s-t s-b" x="354" y="74">X</text>
+    <text class="s-t s-b" x="354" y="124">Y</text>
+    <line class="s-life" x1="376" y1="70" x2="490" y2="70"/>
+    <path class="s-x" d="M484 64 L496 76 M496 64 L484 76"/>
+    <text class="s-sig s-mut tm" x="490" y="56">seq 5</text>
+    <line class="s-life" x1="376" y1="120" x2="590" y2="120"/>
+    <path class="s-x" d="M584 114 L596 126 M596 114 L584 126"/>
+    <text class="s-sig s-mut tm" x="590" y="106">seq 6</text>
+    <line class="s-stop" x1="620" y1="36" x2="620" y2="150"/>
+    <text class="s-t s-sm s-bad tm" x="620" y="164">cluster stops</text>
+    <text class="s-t s-bad" x="350" y="196">X: stale. Y failed later (higher seq).</text>
+    <text class="s-t s-ok" x="350" y="216">Y: not stale, the last of its node group.</text>
+
+    <!-- case C -->
+    <text class="s-cap" x="690" y="18">X AND Y FAIL IN ONE FAILURE</text>
+    <line class="s-r" x1="750" y1="36" x2="750" y2="150"/>
+    <text class="s-t s-sm s-gci tm" x="750" y="164">GCP R</text>
+    <text class="s-t s-b" x="694" y="74">X</text>
+    <text class="s-t s-b" x="694" y="124">Y</text>
+    <line class="s-life" x1="716" y1="70" x2="880" y2="70"/>
+    <path class="s-x" d="M874 64 L886 76 M886 64 L874 76"/>
+    <text class="s-sig s-mut tm" x="880" y="56">seq 5</text>
+    <line class="s-life" x1="716" y1="120" x2="880" y2="120"/>
+    <path class="s-x" d="M874 114 L886 126 M886 114 L874 126"/>
+    <text class="s-sig s-mut tm" x="880" y="106">seq 5</text>
+    <line class="s-stop" x1="910" y1="36" x2="910" y2="150"/>
+    <text class="s-t s-sm s-bad tm" x="910" y="164">cluster stops</text>
+    <text class="s-t s-ok" x="690" y="196">Neither is stale: one failure, one seq.</text>
+    <text class="s-t s-sm s-mut" x="690" y="216">Nothing ran on their fragments without them.</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 5.</b> The records as a node of another node group holds them, for a node group of X and Y. The last nodes of a node group to fail are not stale, so a cluster that lost a node group can restart from them.</figcaption>
+</figure>
+
+<section class="col">
+  <h3>The election</h3>
+  <p>The president of a system restart becomes its master and must be a node that restores. Stock NDB elects the node with the highest GCI in its sysfile, and a stale node has that GCI too.</p>
+  <ul>
+    <li><code>readNodeFailFile()</code> fills <code>c_nodeFailRecGci[]</code>: for each node the GCI of its latest recorded failure, if a peer outlived it.</li>
+    <li>QMGR never takes as its candidate a node whose failure it recorded after the GCI the node claims (<code>nodeFailStale()</code>), neither in CM_REGREQ nor as the candidate of a CM_REGREF.</li>
+    <li>Its ZELECTION refusal to such a node carries the recorded GCI. The node logs that it is stale, gives up its claim and goes on as a node that cannot be restored on its own.</li>
+    <li>A node that found an unsafe shutdown of its own device does the same by itself.</li>
+  </ul>
+
+  <h3>The master's decision</h3>
+  <p>In a system restart NDBCNTR reads the latest record of every node from its file (<code>readNodeFailRecords()</code>) and sends them as section 0 of CNTR_START_REQ: failed node, GCI, failure number, and the flag <code>NFR_OUTLIVED</code>; a flags word in front says whether the node's device had an unsafe shutdown. The master keeps, for every node, the highest GCI of an outlived failure and the node that recorded it (<code>noteNodeFailRecords()</code>).</p>
+  <p><code>update_withLog()</code> then moves a node from the nodes that restore to the nodes that do not when its recorded GCI is after R, or when it reported an unsafe shutdown. The log names the witness. One witness is enough: every node that went on recorded the failure, so any of them that takes part in the restart brings it.</p>
+
+  <h3>When the restart may start</h3>
+  <ul>
+    <li><strong>Every node group needs a node that restores it.</strong> If one has none and every node of the cluster is there, the restart stops with a message that names the stale nodes. If nodes are missing that could restore it, the restart waits for them, also past <code>StartPartialTimeout</code>. A forced start to an older GCI is not offered.</li>
+    <li><strong>The starting nodes must hold every node of some node group</strong>, and a node of every node group. Then a node of that group ran at every failure after which the cluster committed, and recorded it, so the stale nodes are known. Without this rule two nodes that failed together could start alone and never learn what their peers committed after them. <code>StartPartitionedTimeout</code> and no-wait nodes do not shorten this wait.</li>
+  </ul>
+
+  <h3>The stale node afterwards</h3>
+  <p>A stale node starts with a node restart once the others run. It replays its log to R, its own COMMIT records after R are invalidated as in any node restart, the log after its head is zeroed, and it copies the rows of the tail from a live node. Its file is mapped again in start phase 3 and keeps its records. They lose their meaning by themselves: the next GCP saves move R past their GCIs.</p>
+</section>
+
+<section class="col" id="limits">
+  <h2><span class="num">7</span>Limits</h2>
+  <ul>
+    <li><strong>A crash before a retraction.</strong> A node that loses the arbitration and stops before the zeroing keeps its records, and so do the nodes of a losing partition that are not its president. If the whole cluster then stops before the next GCP save, a node group may have no node left that is not stale. The restart then stops with its message; it does not lose commits.</li>
+    <li><strong>Damage after the write.</strong> A line that was persistent and is damaged later looks like a torn write. The reader takes the older slot without a message, and a damaged header makes the file new. One case is seen: a start state lost in both slots while a path record is left is taken as an unsafe shutdown (<a href="#unsafe">section 5</a>). The other nodes recorded the same failure, which covers a single damaged file in part. Keeping the whole file in two copies was considered in December 2026 and not done.</li>
+    <li><strong>Bad blocks.</strong> The REDO files are checked against the device's bad-block list when they are opened. The node-failure file is not.</li>
+    <li><strong>The device is gone.</strong> The file lies with the REDO log of path 0. A node that loses both needs an initial node restart in any case.</li>
+    <li><strong>A device that shows no dirty-shutdown count</strong> is accepted with a line in the log, and its unsafe shutdowns are not seen.</li>
+    <li><strong>No test drives a rising count.</strong> No emulator shows one; the tests use error insert 992, and 995 for a lost start state.</li>
+  </ul>
+</section>
+
+<section class="col" id="tests">
+  <h2><span class="num">8</span>Error inserts, tests, logs</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Insert</th><th>In QMGR</th></tr></thead>
+    <tbody>
+      <tr><td class="id">990</td><td>Stop after the failure is recorded, before PREP_FAILCONF</td></tr>
+      <tr><td class="id">991</td><td>Do not record node failures: the negative test, which must find the divergence</td></tr>
+      <tr><td class="id">992</td><td>Report an unsafe shutdown at the start</td></tr>
+      <tr><td class="id">993</td><td>At the start, take every other node's failure as recorded after any GCI: every node stale</td></tr>
+      <tr><td class="id">994</td><td>The president prepares the next failure in two rounds, loses the arbitration, retracts and restarts</td></tr>
+      <tr><td class="id">995</td><td>At the start, zero both slots of the start state in the file before it is read: a path record without a start state</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>MTR test (suite ndb)</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td><code>ndb_redo_pmem_durable_node_failure</code></td><td>A node fails in the tail, its peers commit, the cluster stops: every acknowledged transaction stays, replicas identical. Also with 990 and 992, and with 991 the check must fail.</td></tr>
+      <tr><td><code>ndb_redo_pmem_durable_partial</code></td><td>Four nodes: a restart without one node, the wait for the peer of a stale node, and the wait for a whole node group.</td></tr>
+      <tr><td><code>ndb_redo_pmem_durable_retract</code></td><td>Four nodes, 994: after a failure prepared in two rounds and a lost arbitration, the president's latest record of the failed node is the one from before.</td></tr>
+      <tr><td><code>ndb_redo_pmem_durable_ledger_crash</code></td><td>With 993: every node stale; the restart must stop at once, not hang.</td></tr>
+      <tr><td><code>ndb_redo_pmem_durable_state_lost</code></td><td>With 995: a node whose file lost its start state is stale in the system restart and joins by a node restart; every acknowledged transaction stays. The node's log must show that it found the state lost, and that the start after it completed.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>What the node log says</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>When</th><th>Line</th></tr></thead>
+    <tbody>
+      <tr><td>File mapped</td><td><code>QMGR: node-failure file … mapped with MAP_SYNC, N records of failed nodes</code></td></tr>
+      <tr><td>Failure recorded</td><td><code>QMGR: node-failure file: node X failed in GCI g (failure n)</code></td></tr>
+      <tr><td>Retraction</td><td><code>QMGR: node-failure file: the failure of node X is taken back, as this node lost the arbitration</code></td></tr>
+      <tr><td>Election, on the stale node</td><td><code>QMGR: node W recorded the failure of this node in GCI g, after its GCI R; this node is stale and does not run for president</code></td></tr>
+      <tr><td>Master's decision</td><td><code>NDBCNTR: node X is stale: node W recorded its failure in GCI g, after the restart's GCI R, and a node of its node group outlived it; it joins by a node restart after the system restart</code></td></tr>
+      <tr><td>Unsafe shutdown</td><td><code>QMGR: the persistent memory of the REDO log reported an unsafe shutdown; with durable commits this node is stale in a system restart and joins by a node restart</code></td></tr>
+      <tr><td>Start state lost</td><td><code>QMGR: the node-failure file has lost its start state, which is taken as an unsafe shutdown of the persistent memory of the REDO log; with durable commits this node is stale in a system restart and joins by a node restart</code></td></tr>
+      <tr><td>No node to restore a node group</td><td><code>System restart to GCI R is not possible: a node group has no node that can restore it; stale nodes …</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="col" id="code">
+  <h2><span class="num">9</span>Code map</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Where</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td><code>qmgr/NodeFailFile.hpp</code></td><td>The format: line builders and validity checks, <code>latest()</code>, <code>unsafeShutdown()</code>, <code>startStateLost()</code>, <code>outlived()</code>, <code>readFile()</code>, <code>removeFile()</code>, <code>readStaleGcis()</code></td></tr>
+      <tr><td><code>Qmgr::readNodeFailFile()</code></td><td>Before the election: stale nodes and the unsafe shutdown</td></tr>
+      <tr><td><code>Qmgr::openNodeFailFile()</code>, <code>mapNodeFailFile()</code></td><td>Start phase 3 or an online activation: map, make if needed, set the seq counter</td></tr>
+      <tr><td><code>Qmgr::writeStartState()</code></td><td>Start state, then path records</td></tr>
+      <tr><td><code>Qmgr::recordNodeFailures()</code></td><td>From PREP_FAILREQ, before PREP_FAILCONF</td></tr>
+      <tr><td><code>Qmgr::retractNodeFailures()</code></td><td>From <code>stateArbitCrash()</code></td></tr>
+      <tr><td><code>Qmgr::nodeFailStale()</code></td><td>The election's test of a candidate</td></tr>
+      <tr><td><code>Ndbcntr::readNodeFailRecords()</code>, <code>noteNodeFailRecords()</code>, <code>update_withLog()</code></td><td>Records to the master, and its decision</td></tr>
+      <tr><td><code>Ndbcntr::clearFilesystem()</code></td><td>An initial start removes the file</td></tr>
+      <tr><td><code>Ndbfs</code>, <code>probe_redo_path_pmem()</code></td><td>The directory, the map flags, the count and id of each REDO path</td></tr>
+      <tr><td><code>Dbdih::nodeFailGciHi()</code>, <code>nodeFailFileNeeded()</code></td><td>The GCI of a failure; whether the node has the file</td></tr>
+      <tr><td><code>signaldata/CntrStart.hpp</code>, <code>CmRegSignalData.hpp</code></td><td>The records in CNTR_START_REQ; the stale GCI in CM_REGREF</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<footer class="col">
+  <p>Written 2026-12-10 from the code of branch RONDB-1150-durable-commits-v2.</p>
+  <ul>
+    <li>Decisions and test state: <code>impl_next_steps.md</code> §6 (X6.1–X6.9)</li>
+    <li>The plan: <code>durable_commits_plan.md</code> §5.4–5.5, and <code>durable_commits_plan.html</code></li>
+    <li>The persist calls and the power-loss emulation: <code>storage/ndb/include/portlib/ndb_pmem.h</code></li>
+  </ul>
+</footer>
+
+</div>
+</body>
+</html>

@@ -10565,6 +10565,18 @@ void Qmgr::retractNodeFailures() {
   for (Uint32 nodeId = c_nodeFailPendingNodes.find_first();
        nodeId != NdbNodeBitmask::NotFound;
        nodeId = c_nodeFailPendingNodes.find_next(nodeId + 1)) {
+    /**
+     * Both slots are looked at, as QMGR does not keep which one holds the
+     * pending record, but at most one is zeroed: the first round of a
+     * failure records a node in the slot without its latest record, and
+     * later rounds write over that slot (recordNodeFailures()). The other
+     * slot holds the record from before the failure, with a lower seq
+     * (mapNodeFailFile() starts c_nodeFailSeq at the highest in the
+     * file), and is not written here. So no drain is needed between the
+     * slots: a crash during the zeroing leaves a torn line, which is not
+     * valid, or the pending record whole, and the record from before is
+     * kept either way.
+     */
     for (Uint32 index = 0; index < 2; index++) {
       Uint8 *const line =
           c_nodeFailBase + NodeFailFile::slotOffset(nodeId, index);
