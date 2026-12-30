@@ -1081,7 +1081,7 @@ S7.2, S7.1 (after S5 and S6.6) ── S7.3 (after S1 journal) ─┴── S7.5
 | `LogFileRecord` field | `m_pmem_base`, `m_pmem_fileRef` (P S3.4; used here) | `Dblqh.hpp:2310` |
 | `CommitLogRecord` fields | `flags`, `gci_lo`, `transid1`, `transid2`, `opCount` | `Dblqh.hpp:3357` |
 | Block fields | `c_redo_pmem_unsafe_shutdown` | `Dblqh.hpp` |
-| CONTINUEB | `ZPMEM_SR_PHASE1` (62), `ZPMEM_SR_ZERO` (63) | `Dblqh.hpp` |
+| CONTINUEB | `ZPMEM_SR_PHASE1` (62), `ZPMEM_SR_ZERO` (65) | `Dblqh.hpp` |
 | Error inserts | 5200–5204, 5206–5217 (§S7.1); `Next DBLQH 5219` (5218 is taken) | `ERROR_codes.txt` |
 | DUMP | `LqhPmemRedoInfo` 2373, `LqhPmemPowerLoss` 2374 | `DumpStateOrd.hpp` |
 | Hook | power loss at `NdbShutdown` entry | `src/kernel/ndbd.cpp:1443` |

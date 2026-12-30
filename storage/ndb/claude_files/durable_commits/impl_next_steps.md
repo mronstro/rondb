@@ -357,7 +357,7 @@ opCount and `CF_DURABLE`; failed API node ids are held back.
   `Dbtc::execLQH_TRANSCONF` (`14130`) [V].
 - `LQH_RECEIVE_TYPES`, `PackedSignal::verify` and the printers in
   `src/common/debugger/signaldata/` learn code 8.
-- LQH keeps `m_op_count` and new flag `OP_DURABLE = 0x400` in
+- LQH keeps `m_op_count` and new flag `OP_DURABLE = 0x800` in
   `TcConnectionrec::m_flags` (`Dblqh.hpp:3223-3242`, last used `0x200`) [V].
   `writeCommitLog` (`DblqhMain.cpp:43566`) fills them into the S4 record.
 - New formats are sent only with TF_DURABLE, which needs every data node to
@@ -401,7 +401,7 @@ opCount and `CF_DURABLE`; failed API node ids are held back.
 |---|---|---|
 | `commitReqLab`, `DblqhMain.cpp:15267-15273` | seq 0 or `AC_NR_COPY` → `localCommitLab` [V] | seq 0 (not `AC_NR_COPY`) → `commitReplyLab`; `AC_NR_COPY` unchanged |
 | `handle_queued_log_write`, `921-927` | same decision [V] | same change |
-| `execCOMPLETE`, `15004-15017` | seq 0 → `completeTransLastLab` [V] | seq 0 → set `OP_LOCAL_COMMIT_AT_COMPLETE = 0x800`, `localCommitLab` |
+| `execCOMPLETE`, `15004-15017` | seq 0 → `completeTransLastLab` [V] | seq 0 → set `OP_LOCAL_COMMIT_AT_COMPLETE = 0x1000`, `localCommitLab` |
 | `execCOMPLETEREQ`, `15120-15135` | seq 0 → `completeTransLastLab` [V] | same as `execCOMPLETE` |
 | `tupcommit_conf`, `15552-15615` | at `15578`: seq 0 or `AC_NR_COPY` → `commitReplyLab`; the following `seqNoReplica == 0` test is unreachable [V] | test `OP_LOCAL_COMMIT_AT_COMPLETE` first → `completeTransLastLab` (COMPLETED, or COMPLETECONF through `completeUnusualLab` when the request came as COMPLETEREQ) |
 
@@ -623,7 +623,7 @@ Part 1 written, to be tested:
   the operation has no fired triggers left (so once, also for one with
   triggers); packed `ZCOMMIT_DURABLE` (8, 6 words), unpacked COMMIT of 6
   words, COMMITREQ of 10 words.
-- LQH: `OP_DURABLE` (0x400) and `m_op_count` (last in the record) from
+- LQH: `OP_DURABLE` (0x800) and `m_op_count` (last in the record) from
   the durable COMMIT, COMMITREQ and, for the operations that TUP's loop
   over a row reaches before their own COMMIT, `theData[3]` of
   TUP_WRITELOG_REQ/LQH_WRITELOG_REQ (`LQH_WRITELOG_DURABLE` | opCount);
@@ -679,7 +679,7 @@ Part 3 written, to be tested (X4.6 and X4.7):
   written, for seqNoReplica 0, in `commitReqLab` and
   `handle_queued_log_write`: an operation in `RESERVED_TAIL` (durable, a
   COMPLETE record to follow) with `AC_NORMAL` gets
-  `OP_LOCAL_COMMIT_AT_COMPLETE` (0x800) and goes to `commitReplyLab`
+  `OP_LOCAL_COMMIT_AT_COMPLETE` (0x1000) and goes to `commitReplyLab`
   (COMMITTED or COMMITCONF) without the local commit.
 - `execCOMPLETE` and `execCOMPLETEREQ`: seq 0 with the flag →
   `localCommitLab`, after the COMPLETE record and its barrier (part 2).
@@ -1030,7 +1030,7 @@ there is:
 - The LQH proxy now imports the sections of START_RECREQ once, not once
   per worker; `sendSignalNoRelease()` copies them, so each worker's import
   but the last was never released.
-- X5.4: GSN 987-989, `SrTail.hpp`, printers in `StartRec.cpp`, Remote
+- X5.4: GSN 988-990, `SrTail.hpp`, printers in `StartRec.cpp`, Remote
   scope. A part that reaches E waits there (`m_tail_phase` `TAIL_AT_END`);
   once all parts of a worker have, it sends their in-doubt entries to the
   proxy (B1, `redoTailSendIndoubt()`, 1000 per signal, the counts of a
@@ -1717,9 +1717,12 @@ Parts, each a commit to be built and tested:
    complete" warning of `checkRedoLogPmem()` replaced, and the start line
    for the test modes (Q-A1); the `.cnf` files and tests renamed.
    Behaviour unchanged. **Written (2026-11-27), to be built and tested.**
-   - Decided: the gate is 26.10.1 (`NDBD_SUPPORT_DURABLE_COMMITS`), the
-     version of this branch and 26.10-main. It is used from part 3, by the
-     activation and by a node joining an active cluster.
+   - Decided: the gate is the version of this branch and 26.10-main
+     (`NDBD_SUPPORT_DURABLE_COMMITS`): 26.10.4, was 26.10.1 until the
+     rebase of 2026-12-30, as 26.10.1 to 26.10.3 were released without
+     durable commits. It has to move again if 26.10.4 is released before
+     they are merged. It is used from part 3, by the activation and by a
+     node joining an active cluster.
    - Data nodes that differ are an error, not a warning
      (`check_durable_commits()`, a config rule): until part 3 each node
      takes the value at its start, and later the master of a system
@@ -1768,7 +1771,7 @@ Parts, each a commit to be built and tested:
      survives, with phase 2 under the new g; an initial node restart
      takes g from the master. Step 1 runs a system restart first, since
      a rerun of a failed test finds the file system as that run left it.
-3. Online activation (X7.1 online, X7.2): GSNs 990-992
+3. Online activation (X7.1 online, X7.2): GSNs 991-993
    `DURABLE_ACTIVATE_REQ/CONF/REF`; the CMVMI case and `SET
    DurableCommits` in the client; the master's checks (every alive node
    asked, versions, PMEM mode, no node restart running, Q-B7) and g at
@@ -2289,19 +2292,19 @@ X2 ──► X3.1-3.3 ──► X4 ──────────► X5 ──�
 
 ### 11.1 New GSNs
 
-GSN numbers from 987 (`MAX_GSN = 986`, `GlobalSignalNumbers.h:40`) [V];
+GSN numbers from 988 (987 is `CTE_LOOKUP_BATCH_REQ` of 26.10-main);
 coordinate with step 1. Each needs `SignalNames.cpp`, a printer, an
 `X(GSN_..., Remote)` entry in `SignalScopes.hpp`, and handlers in the
 proxy and worker.
 
 | GSN | Sender → receiver | Content | Scope | Receiver checks |
 |---|---|---|---|---|
-| `SR_TAIL_INDOUBT_REP` (987) | DBLQH worker → DBLQH proxy (local); proxy → proxies of SR nodes; proxy → workers | node, flags (`F_LAST`), count, total; section `(transid1, transid2, count, gci_hi, opCount)`×n, n ≤ 1000 | Remote | sender block DBLQH; a worker of the own node, or the proxy of a node ∈ the SR nodes; state = phase-2 exchange; section length = 5n; total at `F_LAST` |
-| `SR_TAIL_HIT_REP` (988) | same route | node, count; section `(transid1, transid2)`×n, each T complete | Remote | as above |
-| `SR_TAIL_DONE_REP` (989) | same route | node (0 from the proxy to its workers), maxGciExecuted, hits sent, entries sent | Remote | as above; the hits that arrived match the totals |
-| `DURABLE_ACTIVATE_REQ` | CMVMI → DIH (local); DIH → master DIH | node, senderRef, redoMode, version, request (activate) | Remote | sender block CMVMI (local) or DBDIH; master only; sender an alive data node |
-| `DURABLE_ACTIVATE_CONF` | master DIH → DIH → CMVMI | g, state | Remote | sender is the master DIH |
-| `DURABLE_ACTIVATE_REF` | same | error (not all PMEM, version, restart running, already active) | Remote | same |
+| `SR_TAIL_INDOUBT_REP` (988) | DBLQH worker → DBLQH proxy (local); proxy → proxies of SR nodes; proxy → workers | node, flags (`F_LAST`), count, total; section `(transid1, transid2, count, gci_hi, opCount)`×n, n ≤ 1000 | Remote | sender block DBLQH; a worker of the own node, or the proxy of a node ∈ the SR nodes; state = phase-2 exchange; section length = 5n; total at `F_LAST` |
+| `SR_TAIL_HIT_REP` (989) | same route | node, count; section `(transid1, transid2)`×n, each T complete | Remote | as above |
+| `SR_TAIL_DONE_REP` (990) | same route | node (0 from the proxy to its workers), maxGciExecuted, hits sent, entries sent | Remote | as above; the hits that arrived match the totals |
+| `DURABLE_ACTIVATE_REQ` (991) | CMVMI → DIH (local); DIH → master DIH | node, senderRef, redoMode, version, request (activate) | Remote | sender block CMVMI (local) or DBDIH; master only; sender an alive data node |
+| `DURABLE_ACTIVATE_CONF` (992) | master DIH → DIH → CMVMI | g, state | Remote | sender is the master DIH |
+| `DURABLE_ACTIVATE_REF` (993) | same | error (not all PMEM, version, restart running, already active) | Remote | same |
 
 - **Scope:** all are sent only by data nodes. Remote scope makes the
   receiving node disconnect an API or MGM sender (`VT_SIGNAL_SCOPE_REMOTE`,
@@ -2373,6 +2376,16 @@ the branch's numbers after the rebase onto 26.10-main" renumbers the
 DUMP codes of the earlier ones in tests and messages, and the docs. The
 plans keep what they verified at the time ("free", "Next DBLQH 5155"),
 with the old numbers.
+
+**Renumbered at the rebase onto 26.10-main (4cffdb21b99, 2026-12-30).**
+26.10-main had taken these, in released versions, so the branch's moved,
+each in the commit that introduced it: the signals 987-992 by 1, to
+988-993 (`MAX_GSN` 993); CONTINUEB 63-65 of DBLQH (`ZPMEM_SR_ZERO`,
+`ZSR_TAIL_SEND`, `ZSR_TAIL_RESCAN`) to 65-67; the operation flags
+`OP_DURABLE` 0x400 to 0x800 and `OP_LOCAL_COMMIT_AT_COMPLETE` 0x800 to
+0x1000, as 0x400 is `OP_TTL_INSERT_AS_INSERT`; the version gate 26.10.1
+to 26.10.4. The error inserts, DUMP codes and CFG ids of the branch did
+not move. 26.10-main is at DBLQH 5175, DBTC 8325, DUMP 2370 and CFG 712.
 
 ### 12.3 ndbinfo additions
 

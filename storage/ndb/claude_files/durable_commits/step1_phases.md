@@ -37,6 +37,15 @@ files of this directory name them by their subjects (`git log
 --grep`); ids are given only of commits outside the branch. Line numbers
 cited at `7128c75dca4` are of the tree before the first rebase.
 
+On 2026-12-30 it was rebased onto 26.10-main `4cffdb21b99` (pull request
+#1313, version 26.10.4). Five commits were dropped, as 26.10-main has the
+same fixes: the skipped data errors of `ndb_restore`, the mutex of the
+RDRS health probes, the startup hack of the NDB API, and the test fixes of
+`ndb_lcp_restore_rate` and `ndb_stored_chain`. The numbers that moved are
+in `impl_next_steps.md` §12.2. One merge had no conflict and was wrong:
+the PMEM PREPARE did not log `ZINSERT_TTL_V2` (the commit "RONDB-1150:
+ZINSERT_TTL_V2 in the PREPARE record of the PMEM REDO log").
+
 Also on 2026-11-21 the PMEM functions of DBLQH moved from `DblqhMain.cpp`
 to the new `DblqhPmemRedo.cpp`, and the PMEM members to the end of their
 records (the side track at the end of this file). The tables of the

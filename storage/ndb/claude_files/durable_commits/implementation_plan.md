@@ -217,7 +217,7 @@ Detail and `file:line` references are in `impl_next_steps.md`.
 | X7 | `DurableCommits` config; activation GCI g through GCP_PREPARE/GCP_COMMIT; sysfile field; armed after the save of g−1; deactivation by SR; version gate; ndbinfo `durable_commits` | M6 |
 | X8 | Adaptive fencing: one fence per log part per scheduler round, dependent signals held back until it is done (`vm/mt.cpp`, `execSEND_PACKED`); benchmarks; `redoLogReader` for COMPLETE and flags; rondb-docs chapters (LaTeX source, then `./update-md`) | M7 |
 
-**New signals** (GSNs from 987; each needs `SignalNames.cpp`, a printer and a
+**New signals** (GSNs from 988; each needs `SignalNames.cpp`, a printer and a
 `Remote` entry in `SignalScopes.hpp`; content checks with `ndbrequire`, as
 for other data-node-only signals):
 
