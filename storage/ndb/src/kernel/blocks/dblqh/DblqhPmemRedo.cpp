@@ -153,7 +153,7 @@ void Dblqh::writePrepareLogPmem(Signal *signal,
 
   Uint32 hdr[PmemRedo::PREPARE_HEAD];
   PmemRedo::prepareHead(hdr, 0, len, regTcPtr->hashValue,
-                        regTcPtr->operation, aiLen, keyLen,
+                        redoLogOperation(regTcPtr), aiLen, keyLen,
                         regTcPtr->m_row_id.m_page_no,
                         regTcPtr->m_row_id.m_page_idx);
   writeLogWords(signal, hdr, PmemRedo::PREPARE_HEAD, logPagePtr, logFilePtr,

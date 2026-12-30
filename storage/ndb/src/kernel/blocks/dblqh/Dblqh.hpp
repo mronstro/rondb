@@ -4895,6 +4895,7 @@ private:
   void writeKey(Signal *signal, const TcConnectionrec *,
                 LogPageRecordPtr &logPagePtr, LogFileRecordPtr &logFilePtr,
                 LogPartRecord *logPartPtrP);
+  static Uint32 redoLogOperation(const TcConnectionrec *);
   void writeLogHeader(Signal *signal, const TcConnectionrec *,
                       LogPageRecordPtr &logPagePtr,
                       LogFileRecordPtr &logFilePtr, LogPartRecord *);

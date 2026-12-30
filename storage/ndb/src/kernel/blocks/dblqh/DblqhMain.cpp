@@ -15194,6 +15194,24 @@ void Dblqh::checkNewMbyte(Signal *signal, const TcConnectionrec *regTcPtr,
   logFilePtr.p->remainingWordsInMbyte = tcnmTmp - ttotalLogSize;
 }  // Dblqh::checkNewMbyte()
 
+/**
+ * The operation as the PREPARE record of the REDO log has it, the same in
+ * both formats: writeLogHeader() and, with RedoLogMode=pmem,
+ * writePrepareLogPmem(). readLogHeader() reads both.
+ *
+ * TTL related: an insert over an expired row that ran with insert
+ * semantics is logged as ZINSERT_TTL_V2, so that the execution of the
+ * log runs it the same way. A record with ZINSERT_TTL ran as an in-place
+ * update that kept the columns the insert did not set.
+ */
+Uint32 Dblqh::redoLogOperation(const TcConnectionrec *regTcPtr) {
+  if (regTcPtr->operation == ZINSERT_TTL &&
+      (regTcPtr->m_flags & TcConnectionrec::OP_TTL_INSERT_AS_INSERT)) {
+    return ZINSERT_TTL_V2;
+  }
+  return regTcPtr->operation;
+}
+
 /* --------------------------------------------------------------------------
  * -------               WRITE OPERATION HEADER TO LOG                -------
  *
@@ -15209,17 +15227,7 @@ void Dblqh::writeLogHeader(Signal *signal, const TcConnectionrec *regTcPtr,
   Uint32 totLogLen = ZLOG_HEAD_SIZE + aiLen + keyLen;
   Uint32 logPos = logPagePtr.p->logPageWord[ZCURR_PAGE_INDEX];
   Uint32 hashValue = regTcPtr->hashValue;
-  Uint32 operation = regTcPtr->operation;
-  /*
-   * TTL related: an insert over an expired row that ran with insert
-   * semantics is logged as ZINSERT_TTL_V2, so that the execution of the
-   * log runs it the same way. A record with ZINSERT_TTL ran as an in-place
-   * update that kept the columns the insert did not set.
-   */
-  if (operation == ZINSERT_TTL &&
-      (regTcPtr->m_flags & TcConnectionrec::OP_TTL_INSERT_AS_INSERT)) {
-    operation = ZINSERT_TTL_V2;
-  }
+  const Uint32 operation = redoLogOperation(regTcPtr);
   logPartPtrP->m_total_written_words += totLogLen;
 
   if ((logPos + ZLOG_HEAD_SIZE) < ZPAGE_SIZE) {
