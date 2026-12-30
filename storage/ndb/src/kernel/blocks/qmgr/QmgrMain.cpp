@@ -8270,14 +8270,30 @@ void Qmgr::openNodeFailFile() {
 /**
  * RONDB-1150, X7: DIH, directly in this thread (DurableActivate.hpp,
  * MapFile): the node-failure file mapped if it is not; theData[0] is 0
- * or an errno
+ * or an errno.
+ *
+ * The GSN has Remote scope, as DIH sends it between nodes, so another
+ * data node can send it here too. Only DIH of this node may, so such a
+ * signal is dropped and reported as a Local-scope signal from another
+ * node (Tier A), as SimulatedBlock::handle_sender_error() does, instead
+ * of stopping this node. The sender is the one in the signal header,
+ * which the transporter sets; senderRef is the sender's to choose.
  */
 void Qmgr::execDURABLE_ACTIVATE_REQ(Signal *signal) {
   jamEntry();
+  const Uint32 senderNodeId = refToNode(signal->getSendersBlockRef());
+  if (unlikely(senderNodeId != getOwnNodeId())) {
+    jam();
+    SectionHandle handle(this, signal);
+    releaseSections(handle);
+    signal->header.m_fragmentInfo = 0;
+    reportMaliciousSignal(signal, senderNodeId, VT_SIGNAL_SCOPE_LOCAL);
+    return;
+  }
   const DurableActivateReq *req =
       CAST_CONSTPTR(DurableActivateReq, signal->getDataPtr());
+  /* DIH of this node sends nothing else */
   ndbrequire(req->requestType == DurableActivateReq::MapFile);
-  ndbrequire(refToNode(req->senderRef) == getOwnNodeId());
   int err = 0;
   if (c_nodeFailBase == nullptr) {
     jam();

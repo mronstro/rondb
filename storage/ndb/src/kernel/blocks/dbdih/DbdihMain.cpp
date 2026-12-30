@@ -107,6 +107,7 @@
 #include "portlib/mt-asm.h"
 
 #include <EventLogger.hpp>
+#include <kernel/ViolationType.hpp>
 
 #define JAM_FILE_ID 354
 
@@ -19010,6 +19011,27 @@ static const char *durableActivateErrorText(Uint32 error) {
   }
 }
 
+/**
+ * RONDB-1150, X7: a DURABLE_ACTIVATE_REQ of a type that only this node
+ * sends (Set from CMVMI, MapFile to QMGR), from another data node. The
+ * GSN has Remote scope for Request and Prepare, so the scope check lets
+ * it through. It is dropped and reported as a Local-scope signal from
+ * another node (Tier A), as SimulatedBlock::handle_sender_error() does,
+ * instead of stopping this node. The sender is the one in the signal
+ * header, which the transporter sets. True when it was dropped; the
+ * caller then returns at once, as the report reuses the signal.
+ */
+bool Dbdih::durableActivateNotLocal(Signal *signal) {
+  const Uint32 senderNodeId = refToNode(signal->getSendersBlockRef());
+  if (likely(senderNodeId == getOwnNodeId())) return false;
+  jam();
+  SectionHandle handle(this, signal);
+  releaseSections(handle);
+  signal->header.m_fragmentInfo = 0;
+  reportMaliciousSignal(signal, senderNodeId, VT_SIGNAL_SCOPE_LOCAL);
+  return true;
+}
+
 void Dbdih::execDURABLE_ACTIVATE_REQ(Signal *signal) {
   jamEntry();
   const DurableActivateReq req =
@@ -19018,7 +19040,7 @@ void Dbdih::execDURABLE_ACTIVATE_REQ(Signal *signal) {
     case DurableActivateReq::Set: {
       /* From CMVMI: SET DurableCommits 1 of the management server */
       jam();
-      ndbrequire(refToNode(signal->getSendersBlockRef()) == getOwnNodeId());
+      if (durableActivateNotLocal(signal)) return;
       Uint32 error = 0;
       if (c_durable_activate.m_client_ref != 0) {
         jam();
@@ -19103,8 +19125,25 @@ void Dbdih::execDURABLE_ACTIVATE_REQ(Signal *signal) {
                             DurableActivateReq::Prepare, error);
       return;
     }
-    default:
+    case DurableActivateReq::MapFile:
+      /* For QMGR of this node only (durableMapNodeFailFile()) */
+      jam();
+      if (durableActivateNotLocal(signal)) return;
       ndbabort();
+    default:
+      /**
+       * A type that this version does not know. This node sends none, so
+       * it comes from another data node, which gets a REF with
+       * NodeVersion, as from a node of an older version: a newer sender
+       * then knows. The REF goes to the sender in the signal header, not
+       * to senderRef, so that it cannot be aimed at a third node.
+       */
+      jam();
+      ndbrequire(refToNode(signal->getSendersBlockRef()) != getOwnNodeId());
+      durableActivateAnswer(signal, signal->getSendersBlockRef(),
+                            req.senderData, req.requestType,
+                            DurableActivateRef::NodeVersion);
+      return;
   }
 }
 

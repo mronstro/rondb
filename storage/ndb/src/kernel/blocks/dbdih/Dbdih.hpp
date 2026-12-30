@@ -2339,6 +2339,7 @@ class Dbdih : public SimulatedBlock {
   }
   void durableGciLearned(Signal *, Uint32 g, bool systemRestart);
   Uint32 durableMapNodeFailFile(Signal *);
+  bool durableActivateNotLocal(Signal *);
   Uint32 durableActivateCheck();
   void durableActivatePrepared(Signal *);
   void durableActivateDone(Signal *, Uint32 error);
